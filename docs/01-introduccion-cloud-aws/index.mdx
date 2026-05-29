@@ -1,0 +1,244 @@
+---
+sidebar_position: 1
+title: "Introducción a Cloud y AWS"
+description: "Conceptos fundamentales de computación en la nube, modelos de servicio (IaaS, PaaS, SaaS) y la infraestructura global de Amazon Web Services"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# Introducción a Cloud y AWS
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Definir qué es la computación en la nube y sus características esenciales
+- Diferenciar los modelos de servicio: IaaS, PaaS y SaaS
+- Identificar los modelos de despliegue en la nube (pública, privada, híbrida)
+- Describir la infraestructura global de AWS (Regiones, Zonas de Disponibilidad, Edge Locations)
+- Reconocer los principales servicios de AWS y sus categorías
+
+---
+
+## ¿Qué es la Computación en la Nube?
+
+La **computación en la nube** (cloud computing) es la entrega de recursos de tecnología de la información bajo demanda a través de Internet, con un modelo de pago por uso. En lugar de comprar, mantener y operar servidores físicos y centros de datos propios, puedes acceder a servicios tecnológicos — como capacidad de cómputo, almacenamiento y bases de datos — según los necesites, desde un proveedor de nube como Amazon Web Services (AWS).
+
+### Características Esenciales de la Nube
+
+El Instituto Nacional de Estándares y Tecnología (NIST) define cinco características esenciales de la computación en la nube:
+
+- **Autoservicio bajo demanda**: Puedes aprovisionar recursos (servidores, almacenamiento) de forma automática sin necesidad de interacción humana con el proveedor.
+- **Acceso amplio a la red**: Los servicios están disponibles a través de la red y se acceden mediante mecanismos estándar (navegador web, APIs, CLI).
+- **Agrupación de recursos (Resource Pooling)**: Los recursos del proveedor se agrupan para servir a múltiples clientes usando un modelo multi-tenant, asignando recursos dinámicamente según la demanda.
+- **Elasticidad rápida**: Los recursos pueden escalarse hacia arriba o hacia abajo de forma rápida y automática, dando la impresión de capacidad ilimitada.
+- **Servicio medido**: El uso de recursos se monitorea, controla y reporta de forma transparente, permitiendo un modelo de pago por consumo.
+
+### Ventajas de la Computación en la Nube
+
+- **Cambio de gasto de capital por gasto variable**: En lugar de invertir grandes sumas en centros de datos antes de saber cómo los vas a usar, pagas solo por los recursos que consumes.
+- **Economías de escala**: Los proveedores de nube agregan el uso de cientos de miles de clientes, logrando costos más bajos que los que podrías obtener por tu cuenta.
+- **Eliminación de la estimación de capacidad**: No necesitas adivinar cuánta capacidad vas a necesitar. Puedes escalar hacia arriba o hacia abajo en minutos.
+- **Aumento de velocidad y agilidad**: Nuevos recursos están disponibles en minutos, reduciendo el tiempo de semanas o meses que tomaría adquirir hardware.
+- **Eliminación de costos de mantenimiento de centros de datos**: Puedes enfocarte en tus proyectos y clientes en lugar de en la infraestructura física.
+- **Alcance global en minutos**: Puedes desplegar tu aplicación en múltiples regiones del mundo con unos pocos clics.
+
+---
+
+## Modelos de Servicio en la Nube
+
+Los servicios en la nube se clasifican en tres modelos principales según el nivel de control y responsabilidad que tienes como usuario:
+
+### IaaS — Infraestructura como Servicio
+
+**Infrastructure as a Service** te proporciona los componentes básicos de TI en la nube: servidores virtuales, almacenamiento y redes. Tienes el mayor nivel de flexibilidad y control sobre tus recursos, similar a tener tu propio centro de datos pero sin el hardware físico.
+
+**Características:**
+- Tú gestionas el sistema operativo, middleware y aplicaciones
+- El proveedor gestiona la virtualización, servidores, almacenamiento y redes
+- Máxima flexibilidad y control
+
+**Ejemplos en AWS:** Amazon EC2 (servidores virtuales), Amazon EBS (almacenamiento en bloque), Amazon VPC (redes virtuales)
+
+### PaaS — Plataforma como Servicio
+
+**Platform as a Service** elimina la necesidad de gestionar la infraestructura subyacente. Te permite enfocarte en el despliegue y gestión de tus aplicaciones sin preocuparte por el aprovisionamiento de recursos, parches del sistema operativo o mantenimiento del servidor.
+
+**Características:**
+- Tú gestionas las aplicaciones y los datos
+- El proveedor gestiona el sistema operativo, middleware, runtime y la infraestructura
+- Ideal para desarrolladores que quieren enfocarse en el código
+
+**Ejemplos en AWS:** AWS Elastic Beanstalk, AWS Lambda (en cierto grado), Amazon RDS
+
+### SaaS — Software como Servicio
+
+**Software as a Service** te proporciona un producto completo que es ejecutado y gestionado por el proveedor. Solo necesitas preocuparte por cómo usar el software; toda la infraestructura y mantenimiento es responsabilidad del proveedor.
+
+**Características:**
+- Tú solo usas la aplicación
+- El proveedor gestiona todo: infraestructura, plataforma y aplicación
+- Acceso típicamente a través de un navegador web
+
+**Ejemplos en AWS:** Amazon WorkMail, Amazon Chime, AWS Marketplace (aplicaciones SaaS de terceros)
+
+### Comparación de Responsabilidades
+
+| Capa | IaaS | PaaS | SaaS |
+|------|------|------|------|
+| Aplicaciones | Tú | Tú | Proveedor |
+| Datos | Tú | Tú | Proveedor |
+| Runtime | Tú | Proveedor | Proveedor |
+| Middleware | Tú | Proveedor | Proveedor |
+| Sistema Operativo | Tú | Proveedor | Proveedor |
+| Virtualización | Proveedor | Proveedor | Proveedor |
+| Servidores | Proveedor | Proveedor | Proveedor |
+| Almacenamiento | Proveedor | Proveedor | Proveedor |
+| Redes | Proveedor | Proveedor | Proveedor |
+
+---
+
+## Modelos de Despliegue en la Nube
+
+### Nube Pública
+
+Los recursos son propiedad de un proveedor de servicios en la nube (como AWS) y se entregan a través de Internet. Todos los recursos (hardware, software, infraestructura) son gestionados por el proveedor.
+
+- Ideal para: aplicaciones con demanda variable, startups, proyectos con presupuesto limitado
+
+### Nube Privada
+
+Los recursos de nube son utilizados exclusivamente por una sola organización. Puede estar ubicada en el centro de datos de la empresa o ser hospedada por un tercero.
+
+- Ideal para: organizaciones con requisitos estrictos de seguridad, cumplimiento regulatorio o control total
+
+### Nube Híbrida
+
+Combina nubes públicas y privadas, permitiendo que datos y aplicaciones se compartan entre ellas. Ofrece mayor flexibilidad y más opciones de despliegue.
+
+- Ideal para: organizaciones que necesitan mantener ciertos datos on-premises pero quieren aprovechar la escalabilidad de la nube pública
+
+---
+
+## ¿Qué es Amazon Web Services (AWS)?
+
+**Amazon Web Services (AWS)** es la plataforma de nube más completa y ampliamente adoptada del mundo. Ofrece más de 200 servicios completos desde centros de datos distribuidos globalmente. Millones de clientes — incluyendo startups, grandes empresas y organismos gubernamentales — utilizan AWS para reducir costos, aumentar la agilidad e innovar más rápido.
+
+### Breve Historia de AWS
+
+- **2002**: Amazon lanza internamente su plataforma de servicios web
+- **2006**: Lanzamiento público de AWS con S3 (almacenamiento) y EC2 (cómputo)
+- **2010**: Amazon.com migra completamente su infraestructura de retail a AWS
+- **Actualidad**: AWS es el líder del mercado de servicios en la nube con presencia en más de 30 regiones geográficas
+
+### Principales Categorías de Servicios AWS
+
+AWS organiza sus servicios en categorías. Las más relevantes para este curso son:
+
+- **Cómputo**: EC2, Lambda, Elastic Beanstalk, ECS
+- **Almacenamiento**: S3, EBS, EFS, Glacier
+- **Bases de Datos**: RDS, DynamoDB, ElastiCache, Redshift
+- **Redes**: VPC, CloudFront, Route 53, API Gateway
+- **Seguridad e Identidad**: IAM, KMS, Shield, WAF
+- **Gestión y Gobernanza**: CloudWatch, CloudTrail, Config, Organizations
+- **Herramientas de Desarrollo**: CodeCommit, CodeBuild, CodeDeploy, CodePipeline
+
+---
+
+## Infraestructura Global de AWS
+
+La infraestructura global de AWS está diseñada para ofrecer alta disponibilidad, tolerancia a fallos y baja latencia a nivel mundial.
+
+### Regiones (Regions)
+
+Una **Región** es una ubicación geográfica separada que contiene múltiples centros de datos. Cada Región es completamente independiente de las demás, lo que proporciona aislamiento de fallos y estabilidad.
+
+**Consideraciones para elegir una Región:**
+- **Cumplimiento normativo**: Algunos datos deben permanecer en ubicaciones geográficas específicas
+- **Proximidad a los usuarios**: Menor distancia significa menor latencia
+- **Disponibilidad de servicios**: No todos los servicios están disponibles en todas las Regiones
+- **Precios**: Los costos varían entre Regiones
+
+### Zonas de Disponibilidad (Availability Zones - AZs)
+
+Cada Región contiene múltiples **Zonas de Disponibilidad** (mínimo 3). Cada AZ es uno o más centros de datos discretos con energía, redes y conectividad redundantes. Las AZs están físicamente separadas entre sí (varios kilómetros) pero conectadas con redes de alta velocidad y baja latencia.
+
+**Beneficios:**
+- Si una AZ falla, las demás continúan operando
+- Puedes distribuir tu aplicación entre múltiples AZs para alta disponibilidad
+- La replicación de datos entre AZs es rápida gracias a la conectividad de alta velocidad
+
+### Puntos de Presencia (Edge Locations)
+
+Los **Edge Locations** son centros de datos utilizados por servicios como Amazon CloudFront (CDN) para entregar contenido con baja latencia a los usuarios finales. Hay cientos de Edge Locations distribuidos en ciudades principales alrededor del mundo, muchos más que las Regiones.
+
+### Resumen de la Infraestructura
+
+- **30+ Regiones** activas globalmente
+- **90+ Zonas de Disponibilidad**
+- **400+ Edge Locations y cachés regionales**
+- Presencia en América, Europa, Asia-Pacífico, Medio Oriente y África
+
+---
+
+## Video Introductorio
+
+<VideoPlayer title="Introducción a la Computación en la Nube y AWS" />
+
+---
+
+## Modelo de Responsabilidad Compartida
+
+Un concepto fundamental en AWS es el **Modelo de Responsabilidad Compartida**. Este modelo define claramente qué es responsabilidad de AWS y qué es responsabilidad del cliente:
+
+**AWS es responsable de la "seguridad DE la nube":**
+- Infraestructura física (centros de datos, hardware, redes)
+- Software de virtualización
+- Servicios gestionados (parches, mantenimiento)
+
+**El cliente es responsable de la "seguridad EN la nube":**
+- Datos del cliente y su cifrado
+- Configuración del sistema operativo y red
+- Gestión de identidades y accesos (IAM)
+- Configuración de firewalls y grupos de seguridad
+
+---
+
+## Primeros Pasos con AWS
+
+Para comenzar a usar AWS necesitas:
+
+1. **Crear una cuenta de AWS**: Visita [aws.amazon.com](https://aws.amazon.com) y sigue el proceso de registro. Necesitarás una tarjeta de crédito/débito, aunque muchos servicios tienen una capa gratuita.
+
+2. **Capa Gratuita de AWS (Free Tier)**: AWS ofrece tres tipos de ofertas gratuitas:
+   - **Siempre gratis**: Servicios que siempre tienen un nivel de uso gratuito (ej: Lambda - 1 millón de solicitudes/mes)
+   - **12 meses gratis**: Servicios gratuitos durante el primer año (ej: EC2 t2.micro - 750 horas/mes)
+   - **Pruebas**: Ofertas de corta duración para probar servicios específicos
+
+3. **Consola de Administración de AWS**: La interfaz web donde puedes acceder y gestionar todos los servicios de AWS.
+
+4. **AWS CLI**: La interfaz de línea de comandos que te permite interactuar con los servicios de AWS desde tu terminal.
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre computación en la nube y AWS:
+
+<Quiz questions={quizQuestions} title="Quiz: Introducción a Cloud y AWS" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es la computación en la nube? - AWS](https://aws.amazon.com/es/what-is-cloud-computing/)
+- [Tipos de computación en la nube - AWS](https://aws.amazon.com/es/types-of-cloud-computing/)
+- [Infraestructura global de AWS](https://aws.amazon.com/es/about-aws/global-infrastructure/)
+- [Capa gratuita de AWS](https://aws.amazon.com/es/free/)
+- [Documentación general de AWS](https://docs.aws.amazon.com/es_es/)
+- [AWS Well-Architected Framework](https://aws.amazon.com/es/architecture/well-architected/)
+- [Modelo de responsabilidad compartida](https://aws.amazon.com/es/compliance/shared-responsibility-model/)

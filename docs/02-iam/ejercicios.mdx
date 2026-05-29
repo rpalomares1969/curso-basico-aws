@@ -1,0 +1,140 @@
+---
+sidebar_position: 2
+title: "Ejercicios: IAM"
+description: "Ejercicios prácticos para gestionar usuarios, grupos y políticas en AWS IAM"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: IAM
+
+Estos ejercicios prácticos te guiarán en la creación y gestión de usuarios, grupos y políticas de IAM utilizando la línea de comandos de AWS (CLI). Aprenderás a aplicar el principio de mínimo privilegio y a organizar el acceso a los recursos de forma segura.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear un usuario IAM con AWS CLI"
+  objective="Crear un usuario IAM con acceso programático y de consola, y verificar su creación."
+  steps={[
+    {
+      instruction: "Crea un nuevo usuario IAM llamado 'desarrollador-junior' usando AWS CLI.",
+      code: "aws iam create-user --user-name desarrollador-junior",
+      language: "bash",
+      expectedOutcome: "Se muestra la información del usuario creado, incluyendo su ARN y fecha de creación."
+    },
+    {
+      instruction: "Crea credenciales de acceso programático (Access Key) para el usuario.",
+      code: "aws iam create-access-key --user-name desarrollador-junior",
+      language: "bash",
+      expectedOutcome: "Se generan y muestran el AccessKeyId y SecretAccessKey. Guarda estas credenciales de forma segura, ya que el SecretAccessKey no se puede recuperar después."
+    },
+    {
+      instruction: "Crea un perfil de inicio de sesión para que el usuario pueda acceder a la consola de AWS.",
+      code: "aws iam create-login-profile --user-name desarrollador-junior --password MiPassword123! --password-reset-required",
+      language: "bash",
+      expectedOutcome: "Se crea el perfil de login. El usuario deberá cambiar su contraseña en el primer inicio de sesión."
+    },
+    {
+      instruction: "Verifica que el usuario fue creado correctamente listando los usuarios de IAM.",
+      code: "aws iam list-users",
+      language: "bash",
+      expectedOutcome: "La lista de usuarios incluye 'desarrollador-junior' con su ARN y fecha de creación."
+    },
+    {
+      instruction: "Adjunta la política de solo lectura de S3 al usuario para darle permisos limitados.",
+      code: "aws iam attach-user-policy --user-name desarrollador-junior --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess",
+      language: "bash",
+      expectedOutcome: "La política se adjunta exitosamente. El usuario ahora puede leer objetos en S3 pero no modificarlos."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Crear un grupo y adjuntar una política"
+  objective="Crear un grupo de IAM, adjuntar una política administrada de AWS y añadir usuarios al grupo para gestionar permisos de forma colectiva."
+  steps={[
+    {
+      instruction: "Crea un grupo de IAM llamado 'equipo-desarrollo' que agrupará a los desarrolladores.",
+      code: "aws iam create-group --group-name equipo-desarrollo",
+      language: "bash",
+      expectedOutcome: "Se crea el grupo y se muestra su ARN y fecha de creación."
+    },
+    {
+      instruction: "Adjunta la política administrada 'PowerUserAccess' al grupo. Esta política permite acceso completo a los servicios de AWS excepto la gestión de IAM.",
+      code: "aws iam attach-group-policy --group-name equipo-desarrollo --policy-arn arn:aws:iam::aws:policy/PowerUserAccess",
+      language: "bash",
+      expectedOutcome: "La política se adjunta al grupo exitosamente."
+    },
+    {
+      instruction: "Añade el usuario 'desarrollador-junior' al grupo 'equipo-desarrollo'.",
+      code: "aws iam add-user-to-group --user-name desarrollador-junior --group-name equipo-desarrollo",
+      language: "bash",
+      expectedOutcome: "El usuario es añadido al grupo y hereda automáticamente los permisos de la política adjunta al grupo."
+    },
+    {
+      instruction: "Verifica que el usuario pertenece al grupo listando los grupos del usuario.",
+      code: "aws iam list-groups-for-user --user-name desarrollador-junior",
+      language: "bash",
+      expectedOutcome: "Se muestra 'equipo-desarrollo' en la lista de grupos del usuario."
+    },
+    {
+      instruction: "Lista las políticas adjuntas al grupo para confirmar la configuración.",
+      code: "aws iam list-attached-group-policies --group-name equipo-desarrollo",
+      language: "bash",
+      expectedOutcome: "Se muestra 'PowerUserAccess' como política adjunta al grupo."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Crear una política personalizada de IAM"
+  objective="Crear una política personalizada en formato JSON que aplique el principio de mínimo privilegio, permitiendo solo acciones específicas sobre recursos determinados."
+  steps={[
+    {
+      instruction: "Crea un archivo JSON con la definición de una política personalizada que permita solo lectura y escritura en un bucket S3 específico.",
+      code: `cat > politica-s3-limitada.json << 'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::mi-bucket-proyecto",
+        "arn:aws:s3:::mi-bucket-proyecto/*"
+      ]
+    }
+  ]
+}
+EOF`,
+      language: "bash",
+      expectedOutcome: "Se crea el archivo politica-s3-limitada.json con la definición de la política."
+    },
+    {
+      instruction: "Crea la política en IAM usando el archivo JSON que acabas de definir.",
+      code: "aws iam create-policy --policy-name S3-Bucket-Limitado --policy-document file://politica-s3-limitada.json --description \"Permite lectura y escritura solo en el bucket mi-bucket-proyecto\"",
+      language: "bash",
+      expectedOutcome: "Se crea la política y se muestra su ARN, que necesitarás para adjuntarla a usuarios o grupos."
+    },
+    {
+      instruction: "Adjunta la política personalizada al grupo 'equipo-desarrollo'. Reemplaza ACCOUNT_ID con tu ID de cuenta de AWS.",
+      code: "aws iam attach-group-policy --group-name equipo-desarrollo --policy-arn arn:aws:iam::ACCOUNT_ID:policy/S3-Bucket-Limitado",
+      language: "bash",
+      expectedOutcome: "La política personalizada se adjunta al grupo. Todos los miembros del grupo ahora pueden leer y escribir en el bucket especificado."
+    },
+    {
+      instruction: "Verifica la política creada obteniendo su versión actual y contenido.",
+      code: "# Listar políticas locales (no administradas por AWS)\naws iam list-policies --scope Local\n\n# Ver el documento de la política (reemplaza ACCOUNT_ID)\naws iam get-policy-version --policy-arn arn:aws:iam::ACCOUNT_ID:policy/S3-Bucket-Limitado --version-id v1",
+      language: "bash",
+      expectedOutcome: "Se muestra el contenido de la política con los permisos de S3 definidos, confirmando que sigue el principio de mínimo privilegio."
+    }
+  ]}
+/>

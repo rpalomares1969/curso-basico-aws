@@ -1,0 +1,159 @@
+---
+sidebar_position: 2
+title: "Ejercicios: S3"
+description: "Ejercicios prácticos para crear buckets, subir objetos y configurar políticas de ciclo de vida en Amazon S3"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: S3
+
+Estos ejercicios prácticos te guiarán en la creación de buckets, la carga de objetos, la configuración de versionado y la aplicación de políticas de ciclo de vida en Amazon S3. Utilizarás la línea de comandos de AWS (CLI) para realizar todas las operaciones.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear un bucket y subir objetos"
+  objective="Crear un bucket en S3, subir archivos y verificar que los objetos se almacenaron correctamente."
+  steps={[
+    {
+      instruction: "Crea un bucket en S3. Reemplaza NOMBRE-UNICO con un nombre globalmente único (por ejemplo, tu-nombre-practica-s3-2024).",
+      code: "aws s3 mb s3://NOMBRE-UNICO --region us-east-1",
+      language: "bash",
+      expectedOutcome: "Se muestra el mensaje 'make_bucket: NOMBRE-UNICO' confirmando la creación del bucket."
+    },
+    {
+      instruction: "Crea un archivo de prueba local para subirlo al bucket.",
+      code: "echo \"Hola desde S3! Este es mi primer objeto.\" > mi-archivo.txt",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo mi-archivo.txt en tu directorio actual."
+    },
+    {
+      instruction: "Sube el archivo al bucket usando el comando cp de S3.",
+      code: "aws s3 cp mi-archivo.txt s3://NOMBRE-UNICO/documentos/mi-archivo.txt",
+      language: "bash",
+      expectedOutcome: "Se muestra 'upload: ./mi-archivo.txt to s3://NOMBRE-UNICO/documentos/mi-archivo.txt' confirmando la carga."
+    },
+    {
+      instruction: "Lista los objetos en el bucket para verificar que el archivo se subió correctamente.",
+      code: "aws s3 ls s3://NOMBRE-UNICO/documentos/",
+      language: "bash",
+      expectedOutcome: "Se muestra el archivo mi-archivo.txt con su fecha, hora y tamaño."
+    },
+    {
+      instruction: "Descarga el objeto del bucket a un archivo local diferente para verificar su contenido.",
+      code: "aws s3 cp s3://NOMBRE-UNICO/documentos/mi-archivo.txt descargado.txt\ncat descargado.txt",
+      language: "bash",
+      expectedOutcome: "Se descarga el archivo y se muestra su contenido: 'Hola desde S3! Este es mi primer objeto.'"
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Configurar versionado y recuperar versiones"
+  objective="Habilitar el versionado en un bucket, subir múltiples versiones de un objeto y recuperar una versión anterior."
+  steps={[
+    {
+      instruction: "Habilita el versionado en tu bucket.",
+      code: "aws s3api put-bucket-versioning --bucket NOMBRE-UNICO --versioning-configuration Status=Enabled",
+      language: "bash",
+      expectedOutcome: "El comando se ejecuta sin salida (éxito silencioso). El versionado queda habilitado."
+    },
+    {
+      instruction: "Verifica que el versionado está habilitado.",
+      code: "aws s3api get-bucket-versioning --bucket NOMBRE-UNICO",
+      language: "bash",
+      expectedOutcome: "Se muestra '{\"Status\": \"Enabled\"}' confirmando que el versionado está activo."
+    },
+    {
+      instruction: "Sube una primera versión de un archivo.",
+      code: "echo \"Version 1: Contenido original\" > datos.txt\naws s3 cp datos.txt s3://NOMBRE-UNICO/datos.txt",
+      language: "bash",
+      expectedOutcome: "Se sube la primera versión del archivo datos.txt al bucket."
+    },
+    {
+      instruction: "Modifica el archivo y sube una segunda versión con la misma clave.",
+      code: "echo \"Version 2: Contenido actualizado\" > datos.txt\naws s3 cp datos.txt s3://NOMBRE-UNICO/datos.txt",
+      language: "bash",
+      expectedOutcome: "Se sube la segunda versión. Ambas versiones coexisten en el bucket."
+    },
+    {
+      instruction: "Lista todas las versiones del objeto para ver el historial.",
+      code: "aws s3api list-object-versions --bucket NOMBRE-UNICO --prefix datos.txt --query 'Versions[*].[VersionId,LastModified,Size]' --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra una tabla con dos versiones del objeto, cada una con su VersionId, fecha y tamaño."
+    },
+    {
+      instruction: "Descarga una versión específica del objeto. Reemplaza VERSION_ID con el ID de la primera versión (la más antigua).",
+      code: "aws s3api get-object --bucket NOMBRE-UNICO --key datos.txt --version-id VERSION_ID version-anterior.txt\ncat version-anterior.txt",
+      language: "bash",
+      expectedOutcome: "Se descarga la primera versión y se muestra: 'Version 1: Contenido original'."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Configurar una política de ciclo de vida"
+  objective="Crear una política de ciclo de vida que mueva objetos a clases de almacenamiento más económicas y los elimine después de un período definido."
+  steps={[
+    {
+      instruction: "Crea un archivo JSON con la configuración de la política de ciclo de vida.",
+      code: `cat > lifecycle-policy.json << 'EOF'
+{
+  "Rules": [
+    {
+      "ID": "MoverLogsAGlacier",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "logs/"
+      },
+      "Transitions": [
+        {
+          "Days": 30,
+          "StorageClass": "STANDARD_IA"
+        },
+        {
+          "Days": 90,
+          "StorageClass": "GLACIER"
+        }
+      ],
+      "Expiration": {
+        "Days": 365
+      }
+    }
+  ]
+}
+EOF`,
+      language: "bash",
+      expectedOutcome: "Se crea el archivo lifecycle-policy.json con la configuración de la política."
+    },
+    {
+      instruction: "Aplica la política de ciclo de vida al bucket.",
+      code: "aws s3api put-bucket-lifecycle-configuration --bucket NOMBRE-UNICO --lifecycle-configuration file://lifecycle-policy.json",
+      language: "bash",
+      expectedOutcome: "El comando se ejecuta sin salida (éxito silencioso). La política queda aplicada al bucket."
+    },
+    {
+      instruction: "Verifica que la política se aplicó correctamente.",
+      code: "aws s3api get-bucket-lifecycle-configuration --bucket NOMBRE-UNICO",
+      language: "bash",
+      expectedOutcome: "Se muestra la configuración de la política con las reglas de transición (30 días a Standard-IA, 90 días a Glacier) y expiración (365 días)."
+    },
+    {
+      instruction: "Sube algunos archivos de prueba con el prefijo 'logs/' para que la política les aplique en el futuro.",
+      code: "echo \"Log de aplicacion - entrada 1\" > log1.txt\necho \"Log de aplicacion - entrada 2\" > log2.txt\naws s3 cp log1.txt s3://NOMBRE-UNICO/logs/app-log-001.txt\naws s3 cp log2.txt s3://NOMBRE-UNICO/logs/app-log-002.txt",
+      language: "bash",
+      expectedOutcome: "Se suben los archivos de log al bucket bajo el prefijo 'logs/'. La política de ciclo de vida se aplicará automáticamente según los días configurados."
+    },
+    {
+      instruction: "Verifica la clase de almacenamiento actual de los objetos (inicialmente será STANDARD).",
+      code: "aws s3api list-objects-v2 --bucket NOMBRE-UNICO --prefix logs/ --query 'Contents[*].[Key,StorageClass,Size]' --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra una tabla con los objetos en el prefijo 'logs/', todos con StorageClass 'STANDARD'. Después de 30 días se moverán automáticamente a STANDARD_IA."
+    }
+  ]}
+/>

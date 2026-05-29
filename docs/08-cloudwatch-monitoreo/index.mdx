@@ -1,0 +1,598 @@
+---
+sidebar_position: 1
+title: "CloudWatch y Monitoreo - Observabilidad en AWS"
+description: "Aprende sobre Amazon CloudWatch, métricas, alarmas, logs, dashboards y EventBridge para monitorear y observar tus recursos en AWS"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# CloudWatch y Monitoreo - Observabilidad en AWS
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es la observabilidad y por qué es fundamental en la nube
+- Comprender los conceptos clave de Amazon CloudWatch (métricas, namespaces, dimensiones)
+- Crear y configurar alarmas de CloudWatch para detectar problemas
+- Trabajar con CloudWatch Logs para centralizar y analizar registros
+- Usar CloudWatch Logs Insights para consultar logs con un lenguaje de consulta
+- Crear dashboards personalizados para visualizar el estado de tu infraestructura
+- Configurar reglas de CloudWatch Events / EventBridge para automatizar respuestas
+- Integrar SNS para recibir notificaciones de alarmas
+- Diferenciar entre monitoreo básico y detallado
+
+---
+
+## ¿Qué es la Observabilidad?
+
+**Observabilidad** es la capacidad de entender el estado interno de un sistema a partir de sus salidas externas. En el contexto de la nube, significa poder responder preguntas como: ¿Mi aplicación está funcionando correctamente? ¿Hay algún recurso sobrecargado? ¿Cuándo empezó el problema?
+
+:::tip Los tres pilares de la observabilidad
+1. **Métricas**: Datos numéricos que miden el comportamiento del sistema (CPU, memoria, latencia)
+2. **Logs**: Registros detallados de eventos que ocurren en tus aplicaciones y servicios
+3. **Trazas**: El recorrido de una solicitud a través de múltiples servicios (distribuido)
+:::
+
+### ¿Por qué monitorear en la nube?
+
+| Razón | Descripción |
+|---|---|
+| **Detección temprana** | Identificar problemas antes de que afecten a los usuarios |
+| **Optimización de costos** | Detectar recursos sobredimensionados o infrautilizados |
+| **Cumplimiento de SLAs** | Verificar que se cumplen los acuerdos de nivel de servicio |
+| **Planificación de capacidad** | Anticipar cuándo necesitarás más recursos |
+| **Resolución de incidentes** | Diagnosticar la causa raíz de problemas rápidamente |
+| **Seguridad** | Detectar actividad inusual o intentos de acceso no autorizado |
+
+---
+
+## ¿Qué es Amazon CloudWatch?
+
+**Amazon CloudWatch** es el servicio de monitoreo y observabilidad de AWS. Recopila datos de rendimiento y operacionales en forma de métricas, logs y eventos, permitiéndote visualizar, analizar y actuar sobre el estado de tus recursos y aplicaciones.
+
+### Componentes Principales de CloudWatch
+
+| Componente | Descripción |
+|---|---|
+| **Metrics** | Datos numéricos sobre el rendimiento de tus recursos |
+| **Alarms** | Reglas que disparan acciones cuando una métrica cruza un umbral |
+| **Logs** | Registros centralizados de tus aplicaciones y servicios |
+| **Dashboards** | Paneles visuales personalizados con gráficos y widgets |
+| **Events/EventBridge** | Eventos del sistema que permiten automatizar respuestas |
+| **Insights** | Herramientas de análisis para métricas y logs |
+
+### Monitoreo Básico vs. Detallado
+
+| Aspecto | Monitoreo Básico | Monitoreo Detallado |
+|---|---|---|
+| **Frecuencia** | Cada 5 minutos | Cada 1 minuto |
+| **Costo** | Gratuito (incluido) | Costo adicional |
+| **Disponibilidad** | Habilitado por defecto | Se activa manualmente |
+| **Caso de uso** | Monitoreo general | Detección rápida de problemas |
+| **Ejemplo** | EC2 reporta CPU cada 5 min | EC2 reporta CPU cada 1 min |
+
+:::tip Consejo
+El monitoreo básico es suficiente para la mayoría de los casos. Activa el monitoreo detallado solo para recursos críticos donde necesites detectar problemas en menos de 5 minutos.
+:::
+
+---
+
+## Métricas de CloudWatch
+
+Una **métrica** es una variable que se mide a lo largo del tiempo. CloudWatch recopila métricas automáticamente de la mayoría de los servicios de AWS.
+
+### Conceptos Clave de Métricas
+
+| Concepto | Descripción | Ejemplo |
+|---|---|---|
+| **Namespace** | Contenedor que agrupa métricas de un servicio | `AWS/EC2`, `AWS/RDS`, `AWS/Lambda` |
+| **Metric Name** | Nombre de la métrica específica | `CPUUtilization`, `NetworkIn` |
+| **Dimension** | Par clave-valor que identifica la fuente | `InstanceId=i-1234567890abcdef0` |
+| **Statistic** | Agregación aplicada a los datos | `Average`, `Sum`, `Maximum`, `Minimum` |
+| **Period** | Intervalo de tiempo para la agregación | 60 segundos, 300 segundos |
+| **Datapoint** | Un valor individual de la métrica en un momento dado | CPU = 45% a las 10:05 |
+
+### Métricas Comunes por Servicio
+
+| Servicio | Métricas Principales |
+|---|---|
+| **EC2** | CPUUtilization, NetworkIn, NetworkOut, DiskReadOps, StatusCheckFailed |
+| **RDS** | DatabaseConnections, FreeStorageSpace, CPUUtilization, ReadLatency |
+| **Lambda** | Invocations, Duration, Errors, Throttles, ConcurrentExecutions |
+| **S3** | BucketSizeBytes, NumberOfObjects, AllRequests |
+| **ELB** | RequestCount, TargetResponseTime, HTTPCode_Target_5XX_Count |
+| **DynamoDB** | ConsumedReadCapacityUnits, ConsumedWriteCapacityUnits, ThrottledRequests |
+
+### Estadísticas Disponibles
+
+| Estadística | Descripción | Caso de uso |
+|---|---|---|
+| **Average** | Promedio de los valores en el período | CPU promedio de una instancia |
+| **Sum** | Suma total de los valores | Total de solicitudes en un período |
+| **Minimum** | Valor más bajo en el período | Latencia mínima |
+| **Maximum** | Valor más alto en el período | Pico de CPU |
+| **SampleCount** | Número de puntos de datos | Cuántas mediciones se tomaron |
+| **p99, p95, p90** | Percentiles | Latencia en el percentil 99 |
+
+### Retención de Métricas
+
+| Resolución | Retención |
+|---|---|
+| Datos con período < 60 segundos | 3 horas |
+| Datos con período de 60 segundos | 15 días |
+| Datos con período de 300 segundos (5 min) | 63 días |
+| Datos con período de 3600 segundos (1 hora) | 455 días (15 meses) |
+
+---
+
+## Métricas Personalizadas (Custom Metrics)
+
+Además de las métricas que AWS recopila automáticamente, puedes publicar tus propias métricas personalizadas para monitorear aspectos específicos de tu aplicación.
+
+### ¿Cuándo usar métricas personalizadas?
+
+- Métricas de negocio (pedidos por minuto, usuarios activos)
+- Métricas de aplicación (tiempo de respuesta de una API interna)
+- Métricas del sistema no cubiertas por AWS (uso de memoria RAM en EC2)
+- Métricas de procesos específicos (tamaño de cola interna, jobs pendientes)
+
+### Publicar una Métrica Personalizada
+
+```bash
+# Publicar una métrica personalizada usando AWS CLI
+aws cloudwatch put-metric-data \
+  --namespace "MiAplicacion" \
+  --metric-name "PedidosProcesados" \
+  --value 42 \
+  --unit Count \
+  --dimensions Entorno=Produccion,Servicio=API
+```
+
+### Ejemplo: Script para reportar uso de memoria
+
+```bash
+#!/bin/bash
+# Script que reporta el uso de memoria de una instancia EC2
+
+INSTANCE_ID=$(curl -s http://169.254.169.254/latest/meta-data/instance-id)
+MEMORY_USED=$(free | grep Mem | awk '{printf "%.1f", $3/$2 * 100}')
+
+aws cloudwatch put-metric-data \
+  --namespace "Custom/EC2" \
+  --metric-name "MemoryUtilization" \
+  --value $MEMORY_USED \
+  --unit Percent \
+  --dimensions InstanceId=$INSTANCE_ID
+```
+
+### Resolución de Métricas Personalizadas
+
+| Resolución | Descripción | Costo |
+|---|---|---|
+| **Estándar** | Datos con granularidad de 1 minuto | Incluido en el precio base |
+| **Alta resolución** | Datos con granularidad de 1 segundo | Costo adicional |
+
+:::tip Consejo
+Usa alta resolución solo para métricas críticas que requieran detección de anomalías en segundos. Para la mayoría de los casos, la resolución estándar (1 minuto) es suficiente y más económica.
+:::
+
+---
+
+## Alarmas de CloudWatch
+
+Una **alarma** monitorea una métrica y ejecuta acciones cuando la métrica cruza un umbral definido. Las alarmas son fundamentales para la detección proactiva de problemas.
+
+### Estados de una Alarma
+
+| Estado | Descripción | Color |
+|---|---|---|
+| **OK** | La métrica está dentro del rango normal | 🟢 Verde |
+| **ALARM** | La métrica ha cruzado el umbral definido | 🔴 Rojo |
+| **INSUFFICIENT_DATA** | No hay suficientes datos para evaluar | 🟡 Amarillo |
+
+### Componentes de una Alarma
+
+| Componente | Descripción | Ejemplo |
+|---|---|---|
+| **Metric** | La métrica que se monitorea | CPUUtilization |
+| **Threshold** | El valor umbral | 80% |
+| **Comparison Operator** | Cómo comparar | GreaterThanThreshold |
+| **Evaluation Periods** | Períodos consecutivos que deben cumplir la condición | 3 períodos |
+| **Period** | Duración de cada período de evaluación | 300 segundos |
+| **Statistic** | Estadística a evaluar | Average |
+| **Actions** | Qué hacer cuando cambia de estado | Enviar notificación SNS |
+
+### Ejemplo: Alarma de CPU alta
+
+```
+Configuración:
+  Métrica: AWS/EC2 → CPUUtilization
+  Dimensión: InstanceId = i-0123456789abcdef0
+  Estadística: Average
+  Período: 300 segundos (5 minutos)
+  Umbral: > 80%
+  Períodos de evaluación: 3
+
+Significado:
+  "Si el CPU promedio supera el 80% durante 3 períodos
+   consecutivos de 5 minutos (15 minutos total),
+   disparar la alarma"
+```
+
+### Acciones de Alarma
+
+| Acción | Descripción | Caso de uso |
+|---|---|---|
+| **SNS Notification** | Enviar notificación (email, SMS, HTTP) | Alertar al equipo de operaciones |
+| **Auto Scaling** | Escalar instancias arriba o abajo | Agregar instancias cuando hay alta carga |
+| **EC2 Action** | Detener, terminar o reiniciar instancia | Reiniciar instancia con problemas |
+| **Systems Manager** | Ejecutar un runbook de automatización | Ejecutar diagnóstico automático |
+
+### Alarmas Compuestas (Composite Alarms)
+
+Las **alarmas compuestas** combinan múltiples alarmas usando operadores lógicos (AND, OR, NOT). Son útiles para reducir el ruido de alertas y crear condiciones más sofisticadas.
+
+```
+Ejemplo de alarma compuesta:
+
+  Alarma_Compuesta = Alarma_CPU_Alta AND Alarma_Memoria_Alta
+
+  Significado: "Solo alertar si AMBAS condiciones se cumplen
+  simultáneamente (CPU alta Y memoria alta)"
+```
+
+| Ventaja | Descripción |
+|---|---|
+| **Reducir ruido** | Solo alertar cuando múltiples condiciones se cumplen |
+| **Contexto** | Combinar señales para diagnósticos más precisos |
+| **Priorización** | Crear niveles de severidad basados en combinaciones |
+
+---
+
+## CloudWatch Logs
+
+**CloudWatch Logs** es el servicio centralizado de gestión de logs de AWS. Permite recopilar, almacenar, buscar y analizar registros de tus aplicaciones y servicios.
+
+### Conceptos Clave
+
+| Concepto | Descripción | Ejemplo |
+|---|---|---|
+| **Log Group** | Contenedor que agrupa log streams relacionados | `/aws/lambda/mi-funcion` |
+| **Log Stream** | Secuencia de eventos de una misma fuente | `2024/01/15/[$LATEST]abc123` |
+| **Log Event** | Un registro individual con timestamp y mensaje | `ERROR: Connection timeout at 10:05:23` |
+| **Retention** | Tiempo que se conservan los logs | 30 días, 1 año, indefinido |
+| **Metric Filter** | Regla que extrae métricas de los logs | Contar líneas con "ERROR" |
+
+### Fuentes Comunes de Logs
+
+| Servicio | Log Group típico | Contenido |
+|---|---|---|
+| **Lambda** | `/aws/lambda/nombre-funcion` | Salida de print/console.log + inicio/fin |
+| **EC2** | Personalizado (requiere agente) | Logs de aplicación, syslog |
+| **API Gateway** | `/aws/apigateway/nombre-api` | Solicitudes HTTP, errores |
+| **RDS** | `/aws/rds/instance/nombre/tipo` | Slow queries, errores |
+| **ECS** | `/ecs/nombre-servicio` | Logs de contenedores |
+| **CloudTrail** | Personalizado | Llamadas API de AWS |
+
+### Retención de Logs
+
+| Período | Caso de uso |
+|---|---|
+| **1 día** | Logs de desarrollo/pruebas |
+| **7 días** | Debugging temporal |
+| **30 días** | Operaciones normales |
+| **90 días** | Análisis de tendencias |
+| **1 año** | Cumplimiento regulatorio |
+| **Indefinido** | Auditoría permanente |
+
+:::warning Importante
+Los logs almacenados indefinidamente generan costos continuos de almacenamiento. Configura siempre una política de retención apropiada para cada log group para controlar costos.
+:::
+
+### Metric Filters
+
+Los **Metric Filters** permiten extraer métricas numéricas de los logs de texto. Son útiles para crear alarmas basadas en patrones de log.
+
+```
+Ejemplo: Contar errores en logs de aplicación
+
+  Log Group: /aws/lambda/mi-api
+  Filter Pattern: "ERROR"
+  Metric Name: ErrorCount
+  Metric Namespace: MiAplicacion
+
+  Resultado: Cada vez que aparece "ERROR" en un log,
+  se incrementa la métrica ErrorCount en 1.
+  Puedes crear una alarma sobre esta métrica.
+```
+
+---
+
+## CloudWatch Logs Insights
+
+**CloudWatch Logs Insights** es un motor de consultas interactivo que te permite buscar y analizar datos de logs usando un lenguaje de consulta dedicado.
+
+### Sintaxis Básica
+
+| Comando | Descripción | Ejemplo |
+|---|---|---|
+| `fields` | Seleccionar campos a mostrar | `fields @timestamp, @message` |
+| `filter` | Filtrar eventos | `filter @message like /ERROR/` |
+| `stats` | Agregar datos | `stats count(*) by bin(5m)` |
+| `sort` | Ordenar resultados | `sort @timestamp desc` |
+| `limit` | Limitar resultados | `limit 20` |
+| `parse` | Extraer campos de texto | `parse @message "user=*" as user` |
+
+### Consultas Comunes
+
+**Buscar errores en los últimos 30 minutos:**
+
+```
+fields @timestamp, @message
+| filter @message like /ERROR/
+| sort @timestamp desc
+| limit 50
+```
+
+**Contar errores por minuto:**
+
+```
+filter @message like /ERROR/
+| stats count(*) as errores by bin(1m)
+| sort errores desc
+```
+
+**Top 10 funciones Lambda más lentas:**
+
+```
+filter @type = "REPORT"
+| stats max(@duration) as duracion_max,
+        avg(@duration) as duracion_avg
+  by @logStream
+| sort duracion_max desc
+| limit 10
+```
+
+**Buscar solicitudes con latencia alta:**
+
+```
+fields @timestamp, @message, @duration
+| filter @duration > 5000
+| sort @duration desc
+| limit 20
+```
+
+### Campos Automáticos
+
+CloudWatch Logs Insights descubre automáticamente campos en logs JSON:
+
+| Campo | Descripción |
+|---|---|
+| `@timestamp` | Hora del evento |
+| `@message` | Mensaje completo del log |
+| `@logStream` | Nombre del log stream |
+| `@log` | Identificador del log group |
+| `@duration` | Duración (en logs de Lambda) |
+| `@billedDuration` | Duración facturada (Lambda) |
+| `@memorySize` | Memoria asignada (Lambda) |
+| `@maxMemoryUsed` | Memoria máxima usada (Lambda) |
+
+---
+
+## Dashboards de CloudWatch
+
+Los **dashboards** son paneles visuales personalizados que muestran métricas y logs en tiempo real. Permiten tener una vista consolidada del estado de tu infraestructura.
+
+### Tipos de Widgets
+
+| Widget | Descripción | Caso de uso |
+|---|---|---|
+| **Line** | Gráfico de líneas temporal | Tendencias de CPU, latencia |
+| **Stacked area** | Área apilada | Distribución de tráfico por servicio |
+| **Number** | Valor numérico grande | Métrica actual (errores, solicitudes) |
+| **Gauge** | Indicador tipo velocímetro | Porcentaje de uso actual |
+| **Bar** | Gráfico de barras | Comparación entre recursos |
+| **Pie** | Gráfico circular | Distribución porcentual |
+| **Text** | Texto markdown | Notas, enlaces, instrucciones |
+| **Logs table** | Tabla de logs | Últimos eventos de error |
+| **Alarm status** | Estado de alarmas | Vista rápida de salud del sistema |
+
+### Buenas Prácticas para Dashboards
+
+| Práctica | Descripción |
+|---|---|
+| **Un dashboard por servicio/equipo** | Evita dashboards sobrecargados |
+| **Métricas más importantes arriba** | Lo crítico debe verse primero |
+| **Incluir widget de alarmas** | Vista rápida del estado general |
+| **Usar períodos consistentes** | Mismo rango de tiempo en todos los widgets |
+| **Agregar texto explicativo** | Contexto para quien no conoce el sistema |
+| **Compartir con el equipo** | Dashboards compartidos para colaboración |
+
+### Compartir Dashboards
+
+| Método | Descripción |
+|---|---|
+| **Dentro de la cuenta** | Cualquier usuario IAM con permisos puede ver el dashboard |
+| **Cross-account** | Compartir con otras cuentas AWS de la organización |
+| **Público (con precaución)** | Generar enlace público temporal para stakeholders externos |
+
+---
+
+## CloudWatch Events / Amazon EventBridge
+
+**CloudWatch Events** (ahora evolucionado a **Amazon EventBridge**) es un bus de eventos serverless que permite conectar aplicaciones usando eventos. Detecta cambios en tus recursos AWS y ejecuta acciones automáticas en respuesta.
+
+### Conceptos Clave
+
+| Concepto | Descripción | Ejemplo |
+|---|---|---|
+| **Event** | Un cambio de estado en un recurso | Instancia EC2 terminada |
+| **Rule** | Patrón que filtra eventos y los enruta | "Si EC2 cambia a 'stopped'" |
+| **Target** | Destino que recibe el evento | Lambda, SNS, SQS |
+| **Event Bus** | Canal por donde fluyen los eventos | Bus por defecto, bus personalizado |
+| **Schedule** | Ejecución programada (cron/rate) | "Cada 5 minutos" |
+
+### Tipos de Reglas
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Event Pattern** | Reaccionar a eventos de AWS | EC2 instance state change |
+| **Schedule (rate)** | Ejecución periódica | `rate(5 minutes)` |
+| **Schedule (cron)** | Ejecución en horario específico | `cron(0 8 * * ? *)` |
+
+### Expresiones de Programación
+
+| Expresión | Significado |
+|---|---|
+| `rate(1 minute)` | Cada minuto |
+| `rate(5 minutes)` | Cada 5 minutos |
+| `rate(1 hour)` | Cada hora |
+| `rate(1 day)` | Cada día |
+| `cron(0 8 * * ? *)` | Todos los días a las 8:00 UTC |
+| `cron(0 12 ? * MON-FRI *)` | Lunes a viernes a las 12:00 UTC |
+| `cron(0 0 1 * ? *)` | El primer día de cada mes a medianoche |
+
+### Targets Comunes
+
+| Target | Caso de uso |
+|---|---|
+| **Lambda** | Ejecutar lógica personalizada |
+| **SNS** | Enviar notificaciones |
+| **SQS** | Encolar para procesamiento posterior |
+| **Step Functions** | Iniciar flujo de trabajo |
+| **ECS Task** | Ejecutar contenedor |
+| **Systems Manager** | Ejecutar automatización |
+| **CodePipeline** | Iniciar pipeline de despliegue |
+
+### Ejemplo: Regla para detectar instancias detenidas
+
+```json
+{
+  "source": ["aws.ec2"],
+  "detail-type": ["EC2 Instance State-change Notification"],
+  "detail": {
+    "state": ["stopped"]
+  }
+}
+```
+
+---
+
+## Integración con SNS para Notificaciones
+
+**Amazon SNS** (Simple Notification Service) es el complemento natural de CloudWatch para enviar notificaciones cuando se disparan alarmas.
+
+### Flujo de Notificación
+
+```
+Métrica cruza umbral
+       │
+       ▼
+┌─────────────────┐
+│  CloudWatch     │
+│  Alarm → ALARM  │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  SNS Topic      │
+│  (distribución) │
+└────────┬────────┘
+         │
+         ├──► Email (equipo de ops)
+         ├──► SMS (on-call)
+         ├──► Lambda (auto-remediación)
+         └──► HTTP endpoint (PagerDuty, Slack)
+```
+
+### Configurar Notificaciones por Email
+
+| Paso | Acción |
+|---|---|
+| 1 | Crear un SNS Topic |
+| 2 | Suscribir direcciones de email al topic |
+| 3 | Confirmar la suscripción (click en email) |
+| 4 | Configurar la alarma para enviar al topic |
+
+### Ejemplo: Crear topic y suscripción
+
+```bash
+# Crear un topic SNS
+aws sns create-topic --name alertas-infraestructura
+
+# Suscribir un email
+aws sns subscribe \
+  --topic-arn arn:aws:sns:us-east-1:ACCOUNT_ID:alertas-infraestructura \
+  --protocol email \
+  --notification-endpoint tu-email@ejemplo.com
+```
+
+---
+
+## Casos de Uso Comunes
+
+### 1. Monitoreo de una aplicación web
+
+```
+Dashboard con:
+├── CPU y memoria de instancias EC2
+├── Latencia y errores del Load Balancer
+├── Conexiones activas a RDS
+├── Errores 5xx en API Gateway
+└── Alarmas: CPU > 80%, Errores > 10/min, Latencia > 2s
+```
+
+### 2. Monitoreo de funciones Lambda
+
+```
+Dashboard con:
+├── Invocaciones por función
+├── Duración promedio y máxima
+├── Errores y throttles
+├── Concurrencia
+└── Alarmas: Errores > 5%, Duration > 10s, Throttles > 0
+```
+
+### 3. Monitoreo de costos
+
+```
+Dashboard con:
+├── Gasto diario estimado
+├── Gasto por servicio
+├── Tendencia mensual
+└── Alarma: Gasto diario > $50
+```
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Amazon CloudWatch y Monitoreo - Observabilidad en AWS" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre CloudWatch y Monitoreo:
+
+<Quiz questions={quizQuestions} title="Quiz: CloudWatch y Monitoreo" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es Amazon CloudWatch? - Documentación oficial](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html)
+- [Conceptos de CloudWatch](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html)
+- [Métricas de CloudWatch](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/monitoring/working_with_metrics.html)
+- [Alarmas de CloudWatch](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html)
+- [CloudWatch Logs](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/logs/WhatIsCloudWatchLogs.html)
+- [CloudWatch Logs Insights](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/logs/AnalyzingLogData.html)
+- [Dashboards de CloudWatch](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/monitoring/CloudWatch_Dashboards.html)
+- [Amazon EventBridge](https://docs.aws.amazon.com/es_es/eventbridge/latest/userguide/eb-what-is.html)
+- [Amazon SNS - Notificaciones](https://docs.aws.amazon.com/es_es/sns/latest/dg/welcome.html)
+- [Publicar métricas personalizadas](https://docs.aws.amazon.com/es_es/AmazonCloudWatch/latest/monitoring/publishingMetrics.html)

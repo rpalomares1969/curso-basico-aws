@@ -1,0 +1,326 @@
+---
+sidebar_position: 1
+title: "EC2 - Servidores Virtuales en la Nube"
+description: "Aprende a lanzar y administrar instancias EC2 en AWS, incluyendo tipos de instancia, AMIs, grupos de seguridad y pares de claves"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# EC2 - Servidores Virtuales en la Nube
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es Amazon EC2 y sus principales casos de uso
+- Diferenciar entre las familias de tipos de instancia (t, m, c, r, etc.)
+- Comprender qué son las AMIs y cómo seleccionar la adecuada
+- Crear y gestionar pares de claves para acceso SSH
+- Configurar grupos de seguridad como firewalls virtuales
+- Entender el ciclo de vida de una instancia EC2
+- Asignar y gestionar Elastic IPs
+- Usar scripts de User Data para automatizar la configuración inicial
+
+---
+
+## ¿Qué es Amazon EC2?
+
+**Amazon Elastic Compute Cloud (EC2)** es un servicio que proporciona capacidad de cómputo redimensionable en la nube. En términos simples, EC2 te permite alquilar servidores virtuales (llamados instancias) donde puedes ejecutar tus aplicaciones sin necesidad de invertir en hardware físico.
+
+### ¿Por qué usar EC2?
+
+- **Elasticidad**: Puedes aumentar o reducir la capacidad en minutos según la demanda.
+- **Control total**: Tienes acceso root/administrador a tus instancias, como si fuera tu propio servidor.
+- **Pago por uso**: Solo pagas por el tiempo de cómputo que consumes (por segundo u hora según el tipo).
+- **Variedad de configuraciones**: Desde instancias pequeñas para desarrollo hasta máquinas con cientos de CPUs y terabytes de RAM.
+- **Integración con AWS**: Se conecta fácilmente con otros servicios como S3, RDS, VPC y CloudWatch.
+
+### Casos de Uso Comunes
+
+- **Servidores web y de aplicaciones**: Hosting de sitios web, APIs y aplicaciones backend.
+- **Entornos de desarrollo y pruebas**: Crear y destruir entornos rápidamente sin costo fijo.
+- **Procesamiento por lotes (batch)**: Ejecutar trabajos de procesamiento de datos intensivos.
+- **Machine Learning**: Entrenar modelos con instancias GPU de alto rendimiento.
+- **Bases de datos**: Ejecutar motores de bases de datos que requieren configuración personalizada.
+- **Gaming**: Servidores de juegos con baja latencia.
+
+---
+
+## Tipos de Instancia
+
+Los tipos de instancia determinan la combinación de CPU, memoria, almacenamiento y capacidad de red disponible para tu instancia. AWS organiza los tipos en familias según el caso de uso.
+
+### Nomenclatura de Tipos de Instancia
+
+Un tipo de instancia como `m5.xlarge` se descompone así:
+
+- **m** → Familia (propósito general)
+- **5** → Generación (quinta generación)
+- **xlarge** → Tamaño (determina CPU y RAM)
+
+### Familias de Instancias
+
+| Familia | Nombre | Caso de Uso | Ejemplo |
+|---------|--------|-------------|---------|
+| **t** | Burstable | Cargas variables, desarrollo, microservicios | t3.micro, t3.small |
+| **m** | Propósito general | Aplicaciones balanceadas en CPU y memoria | m5.large, m6i.xlarge |
+| **c** | Optimizada para cómputo | Procesamiento intensivo, modelado científico | c5.2xlarge, c6i.4xlarge |
+| **r** | Optimizada para memoria | Bases de datos en memoria, cachés | r5.large, r6i.2xlarge |
+| **p/g** | Cómputo acelerado (GPU) | Machine learning, renderizado gráfico | p3.2xlarge, g4dn.xlarge |
+| **i/d** | Optimizada para almacenamiento | Bases de datos NoSQL, data warehousing | i3.large, d2.xlarge |
+
+### Instancias Burstable (Familia t)
+
+Las instancias de la familia **t** (como t3.micro) son especiales porque usan un sistema de créditos de CPU:
+
+- Acumulan créditos cuando están inactivas o con bajo uso de CPU.
+- Consumen créditos cuando necesitan más rendimiento (burst).
+- Son ideales para cargas de trabajo que no necesitan CPU constante al 100%.
+- **t2.micro** y **t3.micro** están incluidas en la capa gratuita de AWS (750 horas/mes durante 12 meses).
+
+:::tip Consejo
+Para aprender y experimentar, usa instancias **t2.micro** o **t3.micro** que están incluidas en la capa gratuita de AWS. Son suficientes para servidores web pequeños y entornos de desarrollo.
+:::
+
+---
+
+## AMIs (Amazon Machine Images)
+
+Una **AMI (Amazon Machine Image)** es una plantilla que contiene la configuración de software necesaria para lanzar una instancia. Incluye el sistema operativo, aplicaciones preinstaladas y configuraciones.
+
+### Componentes de una AMI
+
+- **Plantilla del volumen raíz**: Sistema operativo y software instalado.
+- **Permisos de lanzamiento**: Quién puede usar la AMI para lanzar instancias.
+- **Mapeo de dispositivos de bloque**: Volúmenes EBS que se adjuntan a la instancia al lanzarla.
+
+### Tipos de AMIs
+
+#### AMIs proporcionadas por AWS
+- Amazon Linux 2023
+- Ubuntu Server
+- Windows Server
+- Red Hat Enterprise Linux
+- SUSE Linux
+
+#### AMIs del Marketplace
+- Imágenes preconfiguradas con software comercial (WordPress, bases de datos, etc.)
+- Pueden tener costos adicionales de licencia
+
+#### AMIs personalizadas
+- Creadas por ti a partir de una instancia existente
+- Útiles para replicar configuraciones entre entornos
+- Incluyen todo el software y configuración que hayas instalado
+
+### Seleccionar una AMI
+
+Al elegir una AMI, considera:
+
+1. **Sistema operativo**: Linux (Amazon Linux, Ubuntu) o Windows
+2. **Arquitectura**: x86_64 (Intel/AMD) o arm64 (Graviton, más económico)
+3. **Región**: Las AMIs son específicas de cada región
+4. **Tipo de virtualización**: HVM (recomendado) vs PV (legacy)
+
+---
+
+## Pares de Claves (Key Pairs)
+
+Los **pares de claves** son el mecanismo de autenticación para conectarte a tus instancias EC2 por SSH (Linux) o para obtener la contraseña de administrador (Windows).
+
+### ¿Cómo Funcionan?
+
+Un par de claves consiste en:
+
+- **Clave pública**: AWS la almacena y la inyecta en la instancia al lanzarla.
+- **Clave privada**: Tú la descargas y guardas de forma segura. Es tu "llave" para acceder a la instancia.
+
+### Buenas Prácticas para Pares de Claves
+
+- **Nunca compartas tu clave privada** con nadie.
+- **Guarda la clave privada en un lugar seguro** — si la pierdes, no podrás acceder a la instancia.
+- **Usa una clave diferente por entorno** (desarrollo, staging, producción).
+- **Establece permisos restrictivos** en el archivo de clave privada (`chmod 400 mi-clave.pem`).
+- **Rota las claves periódicamente** para mayor seguridad.
+
+### Formatos de Clave
+
+- **.pem**: Formato estándar para Linux/macOS y clientes SSH como OpenSSH.
+- **.ppk**: Formato para PuTTY en Windows. Puedes convertir .pem a .ppk con PuTTYgen.
+
+---
+
+## Grupos de Seguridad (Security Groups)
+
+Los **grupos de seguridad** actúan como firewalls virtuales que controlan el tráfico de red entrante (inbound) y saliente (outbound) de tus instancias EC2.
+
+### Características Principales
+
+- **Stateful**: Si permites tráfico entrante, la respuesta saliente se permite automáticamente (y viceversa).
+- **Solo reglas de Allow**: No puedes crear reglas de denegación explícita. Lo que no está permitido, está denegado por defecto.
+- **Evaluación de todas las reglas**: AWS evalúa todas las reglas antes de decidir si permite el tráfico.
+- **Asociados a la VPC**: Un grupo de seguridad pertenece a una VPC específica.
+- **Múltiples grupos por instancia**: Puedes asignar hasta 5 grupos de seguridad a una instancia.
+
+### Reglas de un Grupo de Seguridad
+
+Cada regla especifica:
+
+| Campo | Descripción | Ejemplo |
+|-------|-------------|---------|
+| **Tipo** | Protocolo predefinido | SSH, HTTP, HTTPS, Custom TCP |
+| **Protocolo** | TCP, UDP o ICMP | TCP |
+| **Puerto** | Puerto o rango de puertos | 22, 80, 443, 8080-8090 |
+| **Origen/Destino** | IP, rango CIDR u otro grupo de seguridad | 0.0.0.0/0, 10.0.0.0/16, sg-xxx |
+
+### Ejemplo: Grupo de Seguridad para un Servidor Web
+
+| Dirección | Tipo | Puerto | Origen | Propósito |
+|-----------|------|--------|--------|-----------|
+| Inbound | SSH | 22 | Tu IP/32 | Acceso SSH solo desde tu IP |
+| Inbound | HTTP | 80 | 0.0.0.0/0 | Tráfico web público |
+| Inbound | HTTPS | 443 | 0.0.0.0/0 | Tráfico web seguro público |
+| Outbound | Todo | Todo | 0.0.0.0/0 | Permitir todo tráfico saliente |
+
+:::warning Importante
+Nunca abras el puerto SSH (22) a `0.0.0.0/0` (todo Internet) en entornos de producción. Restringe el acceso SSH solo a las IPs que lo necesiten.
+:::
+
+---
+
+## Ciclo de Vida de una Instancia
+
+Una instancia EC2 pasa por varios estados durante su existencia:
+
+### Estados de una Instancia
+
+1. **pending**: La instancia se está preparando para ejecutarse.
+2. **running**: La instancia está activa y en ejecución. Aquí es donde se cobra.
+3. **stopping**: La instancia se está deteniendo (solo para instancias con volumen EBS).
+4. **stopped**: La instancia está detenida. No se cobra por cómputo, pero sí por almacenamiento EBS.
+5. **shutting-down**: La instancia se está terminando.
+6. **terminated**: La instancia ha sido eliminada permanentemente.
+
+### Acciones sobre una Instancia
+
+| Acción | Descripción | ¿Se pierden datos? |
+|--------|-------------|---------------------|
+| **Start** | Inicia una instancia detenida | No |
+| **Stop** | Detiene la instancia (conserva volumen EBS) | No (datos en EBS se conservan) |
+| **Reboot** | Reinicia la instancia | No |
+| **Terminate** | Elimina la instancia permanentemente | Sí (volumen raíz se elimina por defecto) |
+| **Hibernate** | Guarda el contenido de RAM en EBS y detiene | No |
+
+### Diferencia entre Stop y Terminate
+
+- **Stop**: La instancia se detiene pero el volumen EBS se conserva. Puedes reiniciarla después. No pagas por cómputo mientras está detenida, pero sí por el almacenamiento EBS.
+- **Terminate**: La instancia se elimina permanentemente. El volumen raíz se borra por defecto (configurable). No se puede recuperar.
+
+---
+
+## Elastic IPs
+
+Una **Elastic IP** es una dirección IPv4 estática diseñada para la computación en la nube dinámica. A diferencia de la IP pública que cambia cada vez que detienes y reinicias una instancia, una Elastic IP permanece fija.
+
+### Características
+
+- Es una IP pública estática que puedes asignar a tu cuenta.
+- Puedes asociarla y desasociarla de instancias según necesites.
+- Permanece en tu cuenta hasta que la liberes explícitamente.
+- **Costo**: Es gratuita mientras esté asociada a una instancia en ejecución. Se cobra si está sin usar (para evitar desperdicio de IPs).
+
+### ¿Cuándo Usar Elastic IPs?
+
+- Cuando necesitas una IP fija para un servidor (por ejemplo, para configurar DNS).
+- Cuando quieres redirigir tráfico rápidamente a otra instancia en caso de fallo.
+- Para mantener la misma IP después de detener y reiniciar una instancia.
+
+:::tip Consejo
+AWS recomienda usar nombres de dominio (DNS) en lugar de Elastic IPs cuando sea posible. Servicios como Elastic Load Balancer proporcionan un nombre DNS estable sin necesidad de gestionar IPs estáticas.
+:::
+
+---
+
+## User Data (Scripts de Inicio)
+
+**User Data** es un mecanismo que permite ejecutar scripts automáticamente cuando una instancia se lanza por primera vez. Es útil para automatizar la configuración inicial sin intervención manual.
+
+### ¿Cómo Funciona?
+
+- El script se ejecuta como usuario root al primer arranque de la instancia.
+- Se ejecuta solo una vez (al lanzar la instancia, no al reiniciarla).
+- Puede ser un script bash (Linux) o PowerShell (Windows).
+- Tiene un límite de 16 KB.
+
+### Ejemplo: Instalar un Servidor Web con User Data
+
+```bash
+#!/bin/bash
+# Actualizar paquetes del sistema
+yum update -y
+
+# Instalar Apache
+yum install -y httpd
+
+# Iniciar el servicio
+systemctl start httpd
+systemctl enable httpd
+
+# Crear página de inicio
+echo "<h1>Hola desde EC2</h1><p>Instancia configurada automáticamente con User Data</p>" > /var/www/html/index.html
+```
+
+### Casos de Uso de User Data
+
+- Instalar y configurar software (servidores web, agentes de monitoreo).
+- Descargar código de la aplicación desde S3 o un repositorio Git.
+- Configurar variables de entorno.
+- Registrar la instancia en un servicio de descubrimiento.
+- Ejecutar scripts de configuración de seguridad.
+
+---
+
+## Modelos de Compra de EC2
+
+AWS ofrece diferentes opciones de compra para optimizar costos:
+
+| Modelo | Descripción | Ahorro | Ideal para |
+|--------|-------------|--------|------------|
+| **On-Demand** | Pago por hora/segundo sin compromiso | 0% | Cargas impredecibles, desarrollo |
+| **Reserved** | Compromiso de 1 o 3 años | Hasta 72% | Cargas estables y predecibles |
+| **Spot** | Capacidad no utilizada de AWS | Hasta 90% | Cargas tolerantes a interrupciones |
+| **Savings Plans** | Compromiso de gasto por hora | Hasta 72% | Flexibilidad entre tipos de instancia |
+
+:::tip Consejo para principiantes
+Comienza con instancias **On-Demand** mientras aprendes. Cuando tengas cargas de trabajo estables en producción, evalúa Reserved Instances o Savings Plans para reducir costos.
+:::
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Amazon EC2 - Servidores Virtuales en la Nube" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre EC2:
+
+<Quiz questions={quizQuestions} title="Quiz: EC2 - Servidores Virtuales en la Nube" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es Amazon EC2? - Documentación oficial](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/concepts.html)
+- [Tipos de instancias de Amazon EC2](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/instance-types.html)
+- [Amazon Machine Images (AMI)](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/AMIs.html)
+- [Grupos de seguridad para instancias EC2](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/ec2-security-groups.html)
+- [Pares de claves de Amazon EC2](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/ec2-key-pairs.html)
+- [Direcciones Elastic IP](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html)
+- [User Data e instancias EC2](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/user-data.html)
+- [Capa gratuita de AWS - EC2](https://aws.amazon.com/es/free/)

@@ -1,0 +1,22 @@
+.quizContainer {
+  margin: 2rem 0;
+  padding: 1.5rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 8px;
+  background-color: var(--ifm-background-surface-color);
+}
+
+.quizTitle {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  font-size: 1.5rem;
+  color: var(--ifm-heading-color);
+}
+
+.emptyMessage {
+  text-align: center;
+  color: var(--ifm-color-emphasis-600);
+  font-style: italic;
+  padding: 2rem 0;
+  margin: 0;
+}

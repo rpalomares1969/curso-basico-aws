@@ -1,0 +1,134 @@
+---
+sidebar_position: 2
+title: "Ejercicios: VPC"
+description: "Ejercicios prácticos para crear VPCs, subnets, tablas de rutas y configurar la conectividad de red en AWS"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: VPC
+
+Estos ejercicios prácticos te guiarán en la creación de VPCs, subnets públicas y privadas, tablas de rutas, Internet Gateways y NAT Gateways. Utilizarás la línea de comandos de AWS (CLI) para realizar todas las operaciones.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear una VPC con subnets públicas y privadas"
+  objective="Crear una VPC personalizada con un rango CIDR /16, una subnet pública y una subnet privada en la misma zona de disponibilidad."
+  steps={[
+    {
+      instruction: "Crea una VPC con el rango CIDR 10.0.0.0/16.",
+      code: "aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=mi-vpc-practica}]'",
+      language: "bash",
+      expectedOutcome: "Se crea la VPC y se muestra su VpcId (por ejemplo, vpc-0abc123def456). Guarda este ID para los siguientes pasos."
+    },
+    {
+      instruction: "Crea una subnet pública con el rango 10.0.1.0/24 en la zona de disponibilidad us-east-1a. Reemplaza VPC_ID con el ID de tu VPC.",
+      code: "aws ec2 create-subnet --vpc-id VPC_ID --cidr-block 10.0.1.0/24 --availability-zone us-east-1a --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=subnet-publica}]'",
+      language: "bash",
+      expectedOutcome: "Se crea la subnet y se muestra su SubnetId. Esta será tu subnet pública una vez que la asocies con una tabla de rutas que tenga ruta al Internet Gateway."
+    },
+    {
+      instruction: "Crea una subnet privada con el rango 10.0.2.0/24 en la misma zona de disponibilidad.",
+      code: "aws ec2 create-subnet --vpc-id VPC_ID --cidr-block 10.0.2.0/24 --availability-zone us-east-1a --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=subnet-privada}]'",
+      language: "bash",
+      expectedOutcome: "Se crea la segunda subnet. Por defecto no tiene ruta a Internet, por lo que será privada."
+    },
+    {
+      instruction: "Verifica las subnets creadas en tu VPC.",
+      code: "aws ec2 describe-subnets --filters \"Name=vpc-id,Values=VPC_ID\" --query 'Subnets[*].[SubnetId,CidrBlock,AvailabilityZone,Tags[?Key==`Name`].Value|[0]]' --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra una tabla con las dos subnets creadas, sus rangos CIDR, zona de disponibilidad y nombres."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Configurar Internet Gateway y tabla de rutas pública"
+  objective="Crear un Internet Gateway, adjuntarlo a la VPC y configurar una tabla de rutas que permita el acceso a Internet desde la subnet pública."
+  steps={[
+    {
+      instruction: "Crea un Internet Gateway.",
+      code: "aws ec2 create-internet-gateway --tag-specifications 'ResourceType=internet-gateway,Tags=[{Key=Name,Value=mi-igw}]'",
+      language: "bash",
+      expectedOutcome: "Se crea el Internet Gateway y se muestra su InternetGatewayId (por ejemplo, igw-0abc123). Guarda este ID."
+    },
+    {
+      instruction: "Adjunta el Internet Gateway a tu VPC. Reemplaza IGW_ID y VPC_ID con los valores correspondientes.",
+      code: "aws ec2 attach-internet-gateway --internet-gateway-id IGW_ID --vpc-id VPC_ID",
+      language: "bash",
+      expectedOutcome: "El comando se ejecuta sin salida (éxito silencioso). El Internet Gateway queda adjunto a la VPC."
+    },
+    {
+      instruction: "Crea una tabla de rutas para la subnet pública.",
+      code: "aws ec2 create-route-table --vpc-id VPC_ID --tag-specifications 'ResourceType=route-table,Tags=[{Key=Name,Value=rt-publica}]'",
+      language: "bash",
+      expectedOutcome: "Se crea la tabla de rutas y se muestra su RouteTableId. Guarda este ID."
+    },
+    {
+      instruction: "Agrega una ruta hacia Internet (0.0.0.0/0) a través del Internet Gateway. Reemplaza RT_ID e IGW_ID.",
+      code: "aws ec2 create-route --route-table-id RT_ID --destination-cidr-block 0.0.0.0/0 --gateway-id IGW_ID",
+      language: "bash",
+      expectedOutcome: "Se muestra '{\"Return\": true}' confirmando que la ruta se creó correctamente."
+    },
+    {
+      instruction: "Asocia la tabla de rutas pública con tu subnet pública. Reemplaza RT_ID y SUBNET_PUBLICA_ID.",
+      code: "aws ec2 associate-route-table --route-table-id RT_ID --subnet-id SUBNET_PUBLICA_ID",
+      language: "bash",
+      expectedOutcome: "Se muestra el AssociationId confirmando la asociación. Ahora la subnet es pública porque tiene ruta al Internet Gateway."
+    },
+    {
+      instruction: "Habilita la asignación automática de IP pública en la subnet pública.",
+      code: "aws ec2 modify-subnet-attribute --subnet-id SUBNET_PUBLICA_ID --map-public-ip-on-launch",
+      language: "bash",
+      expectedOutcome: "El comando se ejecuta sin salida. Las instancias lanzadas en esta subnet recibirán automáticamente una IP pública."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Configurar NAT Gateway para la subnet privada"
+  objective="Crear un NAT Gateway en la subnet pública y configurar la tabla de rutas de la subnet privada para que el tráfico saliente pase por el NAT Gateway."
+  steps={[
+    {
+      instruction: "Asigna una Elastic IP que se usará para el NAT Gateway.",
+      code: "aws ec2 allocate-address --domain vpc",
+      language: "bash",
+      expectedOutcome: "Se muestra la Elastic IP asignada y su AllocationId (por ejemplo, eipalloc-0abc123). Guarda el AllocationId."
+    },
+    {
+      instruction: "Crea el NAT Gateway en la subnet pública. Reemplaza SUBNET_PUBLICA_ID y ALLOCATION_ID.",
+      code: "aws ec2 create-nat-gateway --subnet-id SUBNET_PUBLICA_ID --allocation-id ALLOCATION_ID --tag-specifications 'ResourceType=natgateway,Tags=[{Key=Name,Value=mi-nat-gw}]'",
+      language: "bash",
+      expectedOutcome: "Se crea el NAT Gateway y se muestra su NatGatewayId. El estado inicial será 'pending' y cambiará a 'available' en unos minutos."
+    },
+    {
+      instruction: "Espera a que el NAT Gateway esté disponible (esto puede tardar 1-2 minutos).",
+      code: "aws ec2 describe-nat-gateways --nat-gateway-ids NAT_GW_ID --query 'NatGateways[0].State' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra 'available' cuando el NAT Gateway está listo para usar."
+    },
+    {
+      instruction: "Crea una tabla de rutas para la subnet privada.",
+      code: "aws ec2 create-route-table --vpc-id VPC_ID --tag-specifications 'ResourceType=route-table,Tags=[{Key=Name,Value=rt-privada}]'",
+      language: "bash",
+      expectedOutcome: "Se crea la tabla de rutas privada. Guarda su RouteTableId."
+    },
+    {
+      instruction: "Agrega una ruta hacia Internet a través del NAT Gateway. Reemplaza RT_PRIVADA_ID y NAT_GW_ID.",
+      code: "aws ec2 create-route --route-table-id RT_PRIVADA_ID --destination-cidr-block 0.0.0.0/0 --nat-gateway-id NAT_GW_ID",
+      language: "bash",
+      expectedOutcome: "Se muestra '{\"Return\": true}'. Ahora el tráfico saliente de la subnet privada pasará por el NAT Gateway."
+    },
+    {
+      instruction: "Asocia la tabla de rutas privada con tu subnet privada. Reemplaza RT_PRIVADA_ID y SUBNET_PRIVADA_ID.",
+      code: "aws ec2 associate-route-table --route-table-id RT_PRIVADA_ID --subnet-id SUBNET_PRIVADA_ID",
+      language: "bash",
+      expectedOutcome: "Se muestra el AssociationId. Las instancias en la subnet privada ahora pueden acceder a Internet (solo saliente) a través del NAT Gateway."
+    }
+  ]}
+/>

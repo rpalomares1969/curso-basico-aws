@@ -1,0 +1,233 @@
+---
+sidebar_position: 2
+title: "Ejercicios: CloudWatch y Monitoreo"
+description: "Ejercicios prácticos para configurar métricas, alarmas, logs y dashboards en Amazon CloudWatch"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: CloudWatch y Monitoreo
+
+Estos ejercicios prácticos te guiarán en la configuración de monitoreo y observabilidad usando Amazon CloudWatch. Aprenderás a crear alarmas, publicar métricas personalizadas, consultar logs y construir dashboards.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear una alarma de CPU para una instancia EC2"
+  objective="Configurar una alarma de CloudWatch que envíe una notificación por email cuando el uso de CPU de una instancia EC2 supere el 80% durante 5 minutos consecutivos."
+  steps={[
+    {
+      instruction: "Primero, crea un topic SNS para recibir las notificaciones de la alarma.",
+      code: "aws sns create-topic --name alarma-cpu-alta",
+      language: "bash",
+      expectedOutcome: "Se crea el topic SNS y se muestra su ARN. Guárdalo para los siguientes pasos."
+    },
+    {
+      instruction: "Suscribe tu dirección de email al topic SNS para recibir notificaciones. Reemplaza tu-email@ejemplo.com con tu email real.",
+      code: "aws sns subscribe \\\n  --topic-arn arn:aws:sns:us-east-1:ACCOUNT_ID:alarma-cpu-alta \\\n  --protocol email \\\n  --notification-endpoint tu-email@ejemplo.com",
+      language: "bash",
+      expectedOutcome: "Se crea la suscripción en estado 'pending confirmation'. Revisa tu email y confirma la suscripción haciendo click en el enlace."
+    },
+    {
+      instruction: "Crea la alarma de CloudWatch. Reemplaza INSTANCE_ID con el ID de tu instancia EC2 y ACCOUNT_ID con tu ID de cuenta.",
+      code: "aws cloudwatch put-metric-alarm \\\n  --alarm-name cpu-alta-mi-instancia \\\n  --alarm-description \"Alarma cuando CPU supera 80% por 5 minutos\" \\\n  --metric-name CPUUtilization \\\n  --namespace AWS/EC2 \\\n  --statistic Average \\\n  --period 300 \\\n  --threshold 80 \\\n  --comparison-operator GreaterThanThreshold \\\n  --evaluation-periods 1 \\\n  --dimensions Name=InstanceId,Value=INSTANCE_ID \\\n  --alarm-actions arn:aws:sns:us-east-1:ACCOUNT_ID:alarma-cpu-alta \\\n  --ok-actions arn:aws:sns:us-east-1:ACCOUNT_ID:alarma-cpu-alta \\\n  --unit Percent",
+      language: "bash",
+      expectedOutcome: "Se crea la alarma sin salida (éxito silencioso). La alarma comenzará a evaluar la métrica de CPU."
+    },
+    {
+      instruction: "Verifica que la alarma se creó correctamente consultando su estado.",
+      code: "aws cloudwatch describe-alarms \\\n  --alarm-names cpu-alta-mi-instancia \\\n  --query 'MetricAlarms[0].{Nombre:AlarmName,Estado:StateValue,Umbral:Threshold,Metrica:MetricName}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra la alarma con su estado actual (probablemente INSUFFICIENT_DATA si la instancia es nueva o OK si ya tiene datos)."
+    },
+    {
+      instruction: "Para probar la alarma, puedes forzar su estado manualmente (solo para verificar que las notificaciones funcionan).",
+      code: "aws cloudwatch set-alarm-state \\\n  --alarm-name cpu-alta-mi-instancia \\\n  --state-value ALARM \\\n  --state-reason \"Prueba manual de la alarma\"",
+      language: "bash",
+      expectedOutcome: "La alarma cambia a estado ALARM y deberías recibir un email de notificación en unos segundos."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Publicar métricas personalizadas"
+  objective="Publicar métricas personalizadas en CloudWatch para monitorear aspectos específicos de tu aplicación que AWS no monitorea automáticamente."
+  steps={[
+    {
+      instruction: "Publica una métrica personalizada simple que represente el número de pedidos procesados.",
+      code: "aws cloudwatch put-metric-data \\\n  --namespace \"MiAplicacion\" \\\n  --metric-name \"PedidosProcesados\" \\\n  --value 15 \\\n  --unit Count \\\n  --dimensions Entorno=Produccion,Servicio=API",
+      language: "bash",
+      expectedOutcome: "Se publica el datapoint sin salida (éxito silencioso). La métrica aparecerá en CloudWatch bajo el namespace 'MiAplicacion'."
+    },
+    {
+      instruction: "Publica varios datapoints para simular actividad a lo largo del tiempo. Ejecuta este comando varias veces con diferentes valores.",
+      code: "# Simular varios datapoints\nfor i in 10 25 18 30 12 45 22; do\n  aws cloudwatch put-metric-data \\\n    --namespace \"MiAplicacion\" \\\n    --metric-name \"PedidosProcesados\" \\\n    --value $i \\\n    --unit Count \\\n    --dimensions Entorno=Produccion,Servicio=API\n  sleep 2\ndone",
+      language: "bash",
+      expectedOutcome: "Se publican 7 datapoints con diferentes valores. Estos datos estarán disponibles para graficar en CloudWatch."
+    },
+    {
+      instruction: "Publica una métrica de latencia con estadísticas agregadas (más eficiente que enviar cada valor individual).",
+      code: "aws cloudwatch put-metric-data \\\n  --namespace \"MiAplicacion\" \\\n  --metric-data '[{\n    \"MetricName\": \"TiempoRespuesta\",\n    \"Dimensions\": [{\"Name\": \"Endpoint\", \"Value\": \"/api/usuarios\"}],\n    \"StatisticValues\": {\n      \"SampleCount\": 100,\n      \"Sum\": 15000,\n      \"Minimum\": 50,\n      \"Maximum\": 500\n    },\n    \"Unit\": \"Milliseconds\"\n  }]'",
+      language: "bash",
+      expectedOutcome: "Se publica un conjunto de estadísticas agregadas representando 100 solicitudes con tiempos entre 50ms y 500ms."
+    },
+    {
+      instruction: "Consulta la métrica personalizada para verificar que los datos se registraron correctamente.",
+      code: "aws cloudwatch get-metric-statistics \\\n  --namespace \"MiAplicacion\" \\\n  --metric-name \"PedidosProcesados\" \\\n  --dimensions Name=Entorno,Value=Produccion Name=Servicio,Value=API \\\n  --start-time $(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%S) \\\n  --end-time $(date -u +%Y-%m-%dT%H:%M:%S) \\\n  --period 300 \\\n  --statistics Sum Average Maximum",
+      language: "bash",
+      expectedOutcome: "Se muestran los datapoints agregados con las estadísticas Sum, Average y Maximum de los últimos 60 minutos."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Trabajar con CloudWatch Logs"
+  objective="Crear un log group, enviar eventos de log manualmente y usar Logs Insights para consultar los datos."
+  steps={[
+    {
+      instruction: "Crea un log group para tu aplicación con una retención de 7 días.",
+      code: "aws logs create-log-group \\\n  --log-group-name /aplicacion/mi-api\n\naws logs put-retention-policy \\\n  --log-group-name /aplicacion/mi-api \\\n  --retention-in-days 7",
+      language: "bash",
+      expectedOutcome: "Se crea el log group y se configura la retención a 7 días."
+    },
+    {
+      instruction: "Crea un log stream dentro del log group.",
+      code: "aws logs create-log-stream \\\n  --log-group-name /aplicacion/mi-api \\\n  --log-stream-name servidor-01/api/$(date +%Y/%m/%d)",
+      language: "bash",
+      expectedOutcome: "Se crea el log stream para registrar eventos del día actual."
+    },
+    {
+      instruction: "Envía eventos de log simulando actividad de una aplicación.",
+      code: "TIMESTAMP=$(date +%s000)\n\naws logs put-log-events \\\n  --log-group-name /aplicacion/mi-api \\\n  --log-stream-name servidor-01/api/$(date +%Y/%m/%d) \\\n  --log-events \\\n    timestamp=$TIMESTAMP,message='{\"level\":\"INFO\",\"message\":\"Servidor iniciado\",\"port\":3000}' \\\n    timestamp=$((TIMESTAMP+1000)),message='{\"level\":\"INFO\",\"message\":\"GET /api/usuarios - 200 - 45ms\"}' \\\n    timestamp=$((TIMESTAMP+2000)),message='{\"level\":\"ERROR\",\"message\":\"Connection timeout\",\"service\":\"database\",\"duration_ms\":5000}' \\\n    timestamp=$((TIMESTAMP+3000)),message='{\"level\":\"WARN\",\"message\":\"High memory usage\",\"memory_percent\":85}' \\\n    timestamp=$((TIMESTAMP+4000)),message='{\"level\":\"INFO\",\"message\":\"POST /api/pedidos - 201 - 120ms\"}' \\\n    timestamp=$((TIMESTAMP+5000)),message='{\"level\":\"ERROR\",\"message\":\"Invalid request body\",\"endpoint\":\"/api/pedidos\",\"status\":400}'",
+      language: "bash",
+      expectedOutcome: "Se envían 6 eventos de log con diferentes niveles (INFO, ERROR, WARN). Se muestra el nextSequenceToken para futuros envíos."
+    },
+    {
+      instruction: "Usa CloudWatch Logs Insights para buscar los errores en los logs.",
+      code: "aws logs start-query \\\n  --log-group-name /aplicacion/mi-api \\\n  --start-time $(date -u -d '1 hour ago' +%s) \\\n  --end-time $(date -u +%s) \\\n  --query-string 'fields @timestamp, @message | filter @message like /ERROR/ | sort @timestamp desc'",
+      language: "bash",
+      expectedOutcome: "Se inicia la consulta y se muestra un queryId. Usa este ID en el siguiente paso para obtener los resultados."
+    },
+    {
+      instruction: "Obtén los resultados de la consulta. Reemplaza QUERY_ID con el ID del paso anterior.",
+      code: "aws logs get-query-results --query-id QUERY_ID",
+      language: "bash",
+      expectedOutcome: "Se muestran los eventos de log que contienen 'ERROR', ordenados por timestamp descendente."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 4: Crear un dashboard de CloudWatch"
+  objective="Crear un dashboard personalizado con múltiples widgets para visualizar métricas de tu infraestructura en un solo panel."
+  steps={[
+    {
+      instruction: "Crea un dashboard con un widget de métrica de CPU. Reemplaza INSTANCE_ID con el ID de tu instancia EC2.",
+      code: "aws cloudwatch put-dashboard \\\n  --dashboard-name mi-dashboard-infraestructura \\\n  --dashboard-body '{\n    \"widgets\": [\n      {\n        \"type\": \"metric\",\n        \"x\": 0,\n        \"y\": 0,\n        \"width\": 12,\n        \"height\": 6,\n        \"properties\": {\n          \"metrics\": [\n            [\"AWS/EC2\", \"CPUUtilization\", \"InstanceId\", \"INSTANCE_ID\"]\n          ],\n          \"period\": 300,\n          \"stat\": \"Average\",\n          \"region\": \"us-east-1\",\n          \"title\": \"CPU Utilization - Mi Instancia\"\n        }\n      },\n      {\n        \"type\": \"metric\",\n        \"x\": 12,\n        \"y\": 0,\n        \"width\": 12,\n        \"height\": 6,\n        \"properties\": {\n          \"metrics\": [\n            [\"MiAplicacion\", \"PedidosProcesados\", \"Entorno\", \"Produccion\", \"Servicio\", \"API\"]\n          ],\n          \"period\": 300,\n          \"stat\": \"Sum\",\n          \"region\": \"us-east-1\",\n          \"title\": \"Pedidos Procesados\"\n        }\n      },\n      {\n        \"type\": \"text\",\n        \"x\": 0,\n        \"y\": 6,\n        \"width\": 24,\n        \"height\": 2,\n        \"properties\": {\n          \"markdown\": \"# Dashboard de Infraestructura\\nEste dashboard muestra las métricas principales de la aplicación. Actualizado automáticamente.\"\n        }\n      }\n    ]\n  }'",
+      language: "bash",
+      expectedOutcome: "Se crea el dashboard con tres widgets: gráfico de CPU, gráfico de pedidos procesados y un texto informativo."
+    },
+    {
+      instruction: "Verifica que el dashboard se creó correctamente listando los dashboards disponibles.",
+      code: "aws cloudwatch list-dashboards \\\n  --query 'DashboardEntries[*].{Nombre:DashboardName,Tamaño:Size,Modificado:LastModified}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra la lista de dashboards incluyendo 'mi-dashboard-infraestructura' con su tamaño y fecha de modificación."
+    },
+    {
+      instruction: "Obtén la definición del dashboard para verificar su contenido.",
+      code: "aws cloudwatch get-dashboard \\\n  --dashboard-name mi-dashboard-infraestructura \\\n  --query 'DashboardBody' \\\n  --output text | python3 -m json.tool",
+      language: "bash",
+      expectedOutcome: "Se muestra el JSON formateado con la definición completa del dashboard y sus widgets."
+    },
+    {
+      instruction: "Abre el dashboard en la consola de AWS para verlo visualmente. Copia esta URL en tu navegador (reemplaza la región si es necesario).",
+      code: "echo \"https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards:name=mi-dashboard-infraestructura\"",
+      language: "bash",
+      expectedOutcome: "Se muestra la URL del dashboard. Ábrela en tu navegador para ver la visualización gráfica de las métricas."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 5: Configurar una regla de EventBridge"
+  objective="Crear una regla de EventBridge que detecte cuando una instancia EC2 cambia de estado y envíe una notificación SNS."
+  steps={[
+    {
+      instruction: "Crea un topic SNS para recibir notificaciones de cambios de estado de EC2.",
+      code: "aws sns create-topic --name ec2-state-changes\n\naws sns subscribe \\\n  --topic-arn arn:aws:sns:us-east-1:ACCOUNT_ID:ec2-state-changes \\\n  --protocol email \\\n  --notification-endpoint tu-email@ejemplo.com",
+      language: "bash",
+      expectedOutcome: "Se crea el topic y la suscripción. Confirma la suscripción desde tu email."
+    },
+    {
+      instruction: "Crea una regla de EventBridge que capture eventos de cambio de estado de instancias EC2.",
+      code: "aws events put-rule \\\n  --name detectar-ec2-detenida \\\n  --event-pattern '{\n    \"source\": [\"aws.ec2\"],\n    \"detail-type\": [\"EC2 Instance State-change Notification\"],\n    \"detail\": {\n      \"state\": [\"stopped\", \"terminated\"]\n    }\n  }' \\\n  --state ENABLED \\\n  --description \"Notificar cuando una instancia EC2 se detiene o termina\"",
+      language: "bash",
+      expectedOutcome: "Se crea la regla de EventBridge y se muestra su ARN."
+    },
+    {
+      instruction: "Asocia el topic SNS como target de la regla. Reemplaza ACCOUNT_ID con tu ID de cuenta.",
+      code: "aws events put-targets \\\n  --rule detectar-ec2-detenida \\\n  --targets \"Id\"=\"1\",\"Arn\"=\"arn:aws:sns:us-east-1:ACCOUNT_ID:ec2-state-changes\"",
+      language: "bash",
+      expectedOutcome: "Se asocia el topic SNS como destino de la regla. Cuando una instancia se detenga o termine, recibirás un email."
+    },
+    {
+      instruction: "Verifica la configuración de la regla y sus targets.",
+      code: "aws events describe-rule --name detectar-ec2-detenida\n\naws events list-targets-by-rule --rule detectar-ec2-detenida",
+      language: "bash",
+      expectedOutcome: "Se muestra la configuración de la regla (patrón de eventos, estado) y sus targets (topic SNS)."
+    },
+    {
+      instruction: "Para probar, detén una instancia EC2 de prueba y verifica que recibes la notificación. Reemplaza INSTANCE_ID.",
+      code: "aws ec2 stop-instances --instance-ids INSTANCE_ID\n\n# Espera unos segundos y verifica tu email",
+      language: "bash",
+      expectedOutcome: "La instancia se detiene y en unos segundos deberías recibir un email con los detalles del evento de cambio de estado."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 6: Limpieza de recursos"
+  objective="Eliminar todos los recursos creados durante los ejercicios para evitar cargos innecesarios."
+  steps={[
+    {
+      instruction: "Elimina la alarma de CloudWatch.",
+      code: "aws cloudwatch delete-alarms --alarm-names cpu-alta-mi-instancia",
+      language: "bash",
+      expectedOutcome: "Se elimina la alarma (sin salida indica éxito)."
+    },
+    {
+      instruction: "Elimina el dashboard.",
+      code: "aws cloudwatch delete-dashboards \\\n  --dashboard-names mi-dashboard-infraestructura",
+      language: "bash",
+      expectedOutcome: "Se elimina el dashboard."
+    },
+    {
+      instruction: "Elimina la regla de EventBridge (primero quita los targets).",
+      code: "aws events remove-targets --rule detectar-ec2-detenida --ids 1\naws events delete-rule --name detectar-ec2-detenida",
+      language: "bash",
+      expectedOutcome: "Se eliminan los targets y la regla de EventBridge."
+    },
+    {
+      instruction: "Elimina los topics SNS y sus suscripciones.",
+      code: "aws sns delete-topic --topic-arn arn:aws:sns:us-east-1:ACCOUNT_ID:alarma-cpu-alta\naws sns delete-topic --topic-arn arn:aws:sns:us-east-1:ACCOUNT_ID:ec2-state-changes",
+      language: "bash",
+      expectedOutcome: "Se eliminan los topics SNS (las suscripciones se eliminan automáticamente)."
+    },
+    {
+      instruction: "Elimina el log group creado.",
+      code: "aws logs delete-log-group --log-group-name /aplicacion/mi-api",
+      language: "bash",
+      expectedOutcome: "Se elimina el log group y todos sus log streams y eventos."
+    }
+  ]}
+/>

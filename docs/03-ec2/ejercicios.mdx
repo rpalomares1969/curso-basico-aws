@@ -1,0 +1,128 @@
+---
+sidebar_position: 2
+title: "Ejercicios: EC2"
+description: "Ejercicios prácticos para lanzar instancias EC2, conectarse por SSH y configurar grupos de seguridad"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: EC2
+
+Estos ejercicios prácticos te guiarán en el lanzamiento de instancias EC2, la conexión remota por SSH y la configuración de grupos de seguridad. Utilizarás la línea de comandos de AWS (CLI) para realizar todas las operaciones.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Lanzar una instancia EC2"
+  objective="Crear un par de claves, lanzar una instancia EC2 con Amazon Linux 2023 y verificar que está en ejecución."
+  steps={[
+    {
+      instruction: "Crea un par de claves para acceder a la instancia por SSH. El archivo .pem se guardará en tu directorio actual.",
+      code: "aws ec2 create-key-pair --key-name mi-clave-ec2 --query 'KeyMaterial' --output text > mi-clave-ec2.pem\nchmod 400 mi-clave-ec2.pem",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo mi-clave-ec2.pem con la clave privada. Los permisos se restringen a solo lectura para el propietario."
+    },
+    {
+      instruction: "Obtén el ID de la AMI más reciente de Amazon Linux 2023 en tu región.",
+      code: "aws ec2 describe-images --owners amazon --filters \"Name=name,Values=al2023-ami-2023*-x86_64\" \"Name=state,Values=available\" --query 'Images | sort_by(@, &CreationDate) | [-1].ImageId' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el ID de la AMI más reciente (por ejemplo, ami-0abcdef1234567890)."
+    },
+    {
+      instruction: "Lanza una instancia t2.micro con la AMI obtenida. Reemplaza AMI_ID con el valor del paso anterior.",
+      code: "aws ec2 run-instances --image-id AMI_ID --instance-type t2.micro --key-name mi-clave-ec2 --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=mi-primera-instancia}]'",
+      language: "bash",
+      expectedOutcome: "Se muestra la información de la instancia creada, incluyendo su InstanceId, estado 'pending' y la configuración de red."
+    },
+    {
+      instruction: "Verifica que la instancia está en ejecución. Reemplaza INSTANCE_ID con el ID obtenido en el paso anterior.",
+      code: "aws ec2 describe-instances --instance-ids INSTANCE_ID --query 'Reservations[0].Instances[0].[InstanceId,State.Name,PublicIpAddress]' --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra el ID de la instancia, su estado 'running' y la dirección IP pública asignada."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Conectarse a la instancia por SSH"
+  objective="Configurar un grupo de seguridad que permita acceso SSH y conectarse a la instancia EC2 de forma remota."
+  steps={[
+    {
+      instruction: "Obtén tu dirección IP pública actual para restringir el acceso SSH solo a tu IP.",
+      code: "curl -s https://checkip.amazonaws.com",
+      language: "bash",
+      expectedOutcome: "Se muestra tu dirección IP pública (por ejemplo, 203.0.113.25)."
+    },
+    {
+      instruction: "Crea un grupo de seguridad que permita acceso SSH. Primero, obtén el ID de tu VPC por defecto.",
+      code: "VPC_ID=$(aws ec2 describe-vpcs --filters \"Name=isDefault,Values=true\" --query 'Vpcs[0].VpcId' --output text)\naws ec2 create-security-group --group-name sg-ssh-acceso --description \"Permite acceso SSH desde mi IP\" --vpc-id $VPC_ID",
+      language: "bash",
+      expectedOutcome: "Se crea el grupo de seguridad y se muestra su GroupId (por ejemplo, sg-0abc123def456789)."
+    },
+    {
+      instruction: "Agrega una regla al grupo de seguridad para permitir SSH (puerto 22) solo desde tu IP. Reemplaza TU_IP con la IP obtenida en el primer paso y SG_ID con el ID del grupo de seguridad.",
+      code: "aws ec2 authorize-security-group-ingress --group-id SG_ID --protocol tcp --port 22 --cidr TU_IP/32",
+      language: "bash",
+      expectedOutcome: "Se agrega la regla de ingreso. El grupo de seguridad ahora permite conexiones SSH solo desde tu IP."
+    },
+    {
+      instruction: "Asocia el grupo de seguridad a tu instancia. Reemplaza INSTANCE_ID y SG_ID con los valores correspondientes.",
+      code: "aws ec2 modify-instance-attribute --instance-id INSTANCE_ID --groups SG_ID",
+      language: "bash",
+      expectedOutcome: "El grupo de seguridad se asocia a la instancia. Ahora puedes conectarte por SSH."
+    },
+    {
+      instruction: "Conéctate a la instancia por SSH. Reemplaza IP_PUBLICA con la IP pública de tu instancia.",
+      code: "ssh -i mi-clave-ec2.pem ec2-user@IP_PUBLICA",
+      language: "bash",
+      expectedOutcome: "Se establece la conexión SSH y ves el prompt de Amazon Linux. Escribe 'exit' para desconectarte."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Configurar un grupo de seguridad para servidor web"
+  objective="Crear y configurar un grupo de seguridad que permita tráfico HTTP y HTTPS, simular un servidor web con User Data y verificar el acceso."
+  steps={[
+    {
+      instruction: "Crea un grupo de seguridad para un servidor web que permita tráfico HTTP (80) y HTTPS (443) desde cualquier origen.",
+      code: "SG_WEB_ID=$(aws ec2 create-security-group --group-name sg-servidor-web --description \"Permite trafico HTTP y HTTPS\" --query 'GroupId' --output text)\necho \"Security Group ID: $SG_WEB_ID\"",
+      language: "bash",
+      expectedOutcome: "Se crea el grupo de seguridad y se muestra su ID."
+    },
+    {
+      instruction: "Agrega reglas para permitir tráfico HTTP (puerto 80) y HTTPS (puerto 443) desde cualquier dirección IP.",
+      code: "aws ec2 authorize-security-group-ingress --group-id $SG_WEB_ID --protocol tcp --port 80 --cidr 0.0.0.0/0\naws ec2 authorize-security-group-ingress --group-id $SG_WEB_ID --protocol tcp --port 443 --cidr 0.0.0.0/0",
+      language: "bash",
+      expectedOutcome: "Se agregan ambas reglas. El grupo de seguridad ahora permite tráfico web público."
+    },
+    {
+      instruction: "Agrega también una regla SSH restringida a tu IP para poder administrar el servidor. Reemplaza TU_IP con tu IP pública.",
+      code: "aws ec2 authorize-security-group-ingress --group-id $SG_WEB_ID --protocol tcp --port 22 --cidr TU_IP/32",
+      language: "bash",
+      expectedOutcome: "Se agrega la regla SSH. Ahora el grupo permite HTTP, HTTPS público y SSH solo desde tu IP."
+    },
+    {
+      instruction: "Lanza una instancia con User Data que instale y configure Apache automáticamente. Reemplaza AMI_ID con el ID de la AMI de Amazon Linux 2023.",
+      code: "aws ec2 run-instances --image-id AMI_ID --instance-type t2.micro --key-name mi-clave-ec2 --security-group-ids $SG_WEB_ID --user-data '#!/bin/bash\nyum update -y\nyum install -y httpd\nsystemctl start httpd\nsystemctl enable httpd\necho \"<h1>Servidor web EC2 funcionando</h1>\" > /var/www/html/index.html' --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=servidor-web}]'",
+      language: "bash",
+      expectedOutcome: "Se lanza la instancia con el script de User Data. Apache se instalará y configurará automáticamente al iniciar."
+    },
+    {
+      instruction: "Espera unos minutos y verifica que el servidor web responde. Obtén la IP pública y accede con curl. Reemplaza INSTANCE_ID con el ID de la nueva instancia.",
+      code: "IP=$(aws ec2 describe-instances --instance-ids INSTANCE_ID --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)\ncurl http://$IP",
+      language: "bash",
+      expectedOutcome: "Se muestra el HTML de la página: '<h1>Servidor web EC2 funcionando</h1>'. El servidor web está activo y accesible públicamente."
+    },
+    {
+      instruction: "Verifica las reglas del grupo de seguridad para confirmar la configuración.",
+      code: "aws ec2 describe-security-groups --group-ids $SG_WEB_ID --query 'SecurityGroups[0].IpPermissions[*].[IpProtocol,FromPort,ToPort,IpRanges[0].CidrIp]' --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra una tabla con las tres reglas configuradas: SSH (22), HTTP (80) y HTTPS (443) con sus respectivos orígenes."
+    }
+  ]}
+/>

@@ -1,0 +1,566 @@
+---
+sidebar_position: 1
+title: "Seguridad y Buenas Prácticas en AWS"
+description: "Aprende sobre el modelo de responsabilidad compartida, servicios de seguridad de AWS, cifrado, auditoría y buenas prácticas para proteger tu infraestructura en la nube"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# Seguridad y Buenas Prácticas en AWS
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Comprender el Modelo de Responsabilidad Compartida de AWS
+- Conocer los principales servicios de seguridad de AWS (Shield, WAF, KMS, CloudTrail)
+- Implementar cifrado en reposo y en tránsito
+- Configurar auditoría y cumplimiento con CloudTrail y AWS Config
+- Aplicar buenas prácticas de seguridad en tu infraestructura AWS
+- Gestionar secretos de forma segura con Secrets Manager y Parameter Store
+- Entender el rol de AWS Organizations y SCPs en la gobernanza
+- Usar AWS Trusted Advisor para identificar mejoras de seguridad
+
+---
+
+## Modelo de Responsabilidad Compartida
+
+El **Modelo de Responsabilidad Compartida** es el concepto fundamental de seguridad en AWS. Define claramente qué protege AWS y qué debes proteger tú como cliente.
+
+:::tip Concepto clave
+AWS es responsable de la seguridad **DE** la nube (infraestructura física, hardware, red global). Tú eres responsable de la seguridad **EN** la nube (datos, configuración, acceso, aplicaciones).
+:::
+
+### Responsabilidades de AWS (Seguridad DE la nube)
+
+| Área | Descripción |
+|---|---|
+| **Infraestructura física** | Centros de datos, energía, refrigeración, seguridad física |
+| **Hardware** | Servidores, almacenamiento, equipos de red |
+| **Red global** | Fibra óptica, puntos de presencia, backbone |
+| **Hipervisor** | Virtualización y aislamiento entre clientes |
+| **Servicios gestionados** | Parches del sistema operativo en servicios como RDS, Lambda |
+
+### Responsabilidades del Cliente (Seguridad EN la nube)
+
+| Área | Descripción |
+|---|---|
+| **Datos** | Cifrado, clasificación, protección de datos sensibles |
+| **Identidad y acceso** | Usuarios IAM, roles, políticas, MFA |
+| **Sistema operativo** | Parches y actualizaciones en EC2 |
+| **Configuración de red** | Security Groups, NACLs, VPC |
+| **Aplicaciones** | Código seguro, dependencias actualizadas |
+| **Firewall del cliente** | Reglas de firewall a nivel de instancia |
+
+### Responsabilidad según el tipo de servicio
+
+| Tipo de Servicio | Ejemplo | Responsabilidad del Cliente |
+|---|---|---|
+| **IaaS** (EC2) | Instancias EC2 | SO, aplicaciones, datos, red, firewall |
+| **PaaS** (RDS, Elastic Beanstalk) | Bases de datos gestionadas | Datos, acceso, configuración de la app |
+| **SaaS** (S3, DynamoDB, Lambda) | Almacenamiento, funciones | Datos, permisos de acceso |
+
+:::warning Importante
+Cuanto más gestionado es el servicio, menos responsabilidad operativa tienes, pero SIEMPRE eres responsable de tus datos y de quién tiene acceso a ellos.
+:::
+
+---
+
+## AWS Shield - Protección contra DDoS
+
+**AWS Shield** protege tus aplicaciones contra ataques de Denegación de Servicio Distribuido (DDoS). Existen dos niveles de protección:
+
+### AWS Shield Standard
+
+| Característica | Descripción |
+|---|---|
+| **Costo** | Gratuito, habilitado automáticamente |
+| **Protección** | Ataques de capa 3 y 4 (red y transporte) |
+| **Cobertura** | Todos los servicios de AWS |
+| **Detección** | Automática, sin configuración |
+| **Mitigación** | Inline, sin impacto en latencia |
+
+### AWS Shield Advanced
+
+| Característica | Descripción |
+|---|---|
+| **Costo** | $3,000/mes + tarifas de transferencia de datos |
+| **Protección** | Capas 3, 4 y 7 (incluye capa de aplicación) |
+| **Cobertura** | EC2, ELB, CloudFront, Route 53, Global Accelerator |
+| **Soporte** | Acceso 24/7 al equipo DDoS Response Team (DRT) |
+| **Visibilidad** | Métricas en tiempo real y diagnósticos de ataques |
+| **Protección de costos** | Créditos por escalado causado por DDoS |
+
+---
+
+## AWS WAF - Web Application Firewall
+
+**AWS WAF** es un firewall de aplicaciones web que te permite controlar el tráfico HTTP/HTTPS que llega a tus aplicaciones, protegiéndolas contra exploits web comunes.
+
+### Conceptos Clave
+
+| Concepto | Descripción |
+|---|---|
+| **Web ACL** | Conjunto de reglas que se aplican al tráfico |
+| **Rule** | Condición que evalúa las solicitudes |
+| **Rule Group** | Conjunto reutilizable de reglas |
+| **Managed Rules** | Reglas predefinidas por AWS o terceros |
+| **Action** | Allow, Block, Count, CAPTCHA |
+
+### Protecciones Comunes con WAF
+
+| Amenaza | Regla WAF |
+|---|---|
+| **SQL Injection** | AWSManagedRulesSQLiRuleSet |
+| **Cross-Site Scripting (XSS)** | AWSManagedRulesCommonRuleSet |
+| **Bots maliciosos** | AWSManagedRulesBotControlRuleSet |
+| **IPs maliciosas** | AWSManagedRulesAmazonIpReputationList |
+| **Ataques de fuerza bruta** | Rate-based rules (límite de solicitudes) |
+
+### Dónde se despliega WAF
+
+| Servicio | Caso de uso |
+|---|---|
+| **Amazon CloudFront** | Proteger contenido distribuido globalmente |
+| **Application Load Balancer** | Proteger aplicaciones web detrás de ALB |
+| **API Gateway** | Proteger APIs REST y WebSocket |
+| **AWS AppSync** | Proteger APIs GraphQL |
+
+---
+
+## AWS KMS - Key Management Service
+
+**AWS KMS** es el servicio de gestión de claves criptográficas de AWS. Te permite crear, controlar y rotar las claves de cifrado usadas para proteger tus datos.
+
+### Tipos de Claves en KMS
+
+| Tipo | Descripción | Gestión |
+|---|---|---|
+| **AWS Managed Keys** | Creadas automáticamente por servicios AWS | AWS gestiona rotación |
+| **Customer Managed Keys (CMK)** | Creadas y gestionadas por ti | Tú controlas políticas y rotación |
+| **AWS Owned Keys** | Usadas internamente por AWS | No visibles para el cliente |
+
+### Características de KMS
+
+| Característica | Descripción |
+|---|---|
+| **Cifrado simétrico** | AES-256 para cifrar/descifrar datos |
+| **Cifrado asimétrico** | RSA o ECC para firma digital y cifrado |
+| **Rotación automática** | Rotación anual de claves (configurable) |
+| **Auditoría** | Cada uso de clave se registra en CloudTrail |
+| **Integración** | Se integra con más de 100 servicios de AWS |
+| **Multi-región** | Claves replicadas en múltiples regiones |
+
+### Envelope Encryption (Cifrado de Sobre)
+
+KMS usa un patrón llamado **Envelope Encryption** para cifrar datos grandes de forma eficiente:
+
+```
+1. KMS genera una Data Key (clave de datos)
+2. La Data Key cifra tus datos (localmente)
+3. KMS cifra la Data Key con la Master Key (CMK)
+4. Se almacena: datos cifrados + Data Key cifrada
+5. Para descifrar: KMS descifra la Data Key → Data Key descifra los datos
+```
+
+| Ventaja | Descripción |
+|---|---|
+| **Rendimiento** | Los datos se cifran localmente, sin enviarlos a KMS |
+| **Seguridad** | La Master Key nunca sale de KMS |
+| **Escalabilidad** | Puedes cifrar datos de cualquier tamaño |
+
+---
+
+## Cifrado en Reposo y en Tránsito
+
+### Cifrado en Reposo (At Rest)
+
+El cifrado en reposo protege los datos almacenados en disco, bases de datos o cualquier medio de almacenamiento.
+
+| Servicio | Método de Cifrado | Habilitación |
+|---|---|---|
+| **S3** | SSE-S3, SSE-KMS, SSE-C | Por bucket o por objeto |
+| **EBS** | AES-256 con KMS | Al crear el volumen |
+| **RDS** | AES-256 con KMS | Al crear la instancia |
+| **DynamoDB** | AES-256 (AWS owned o CMK) | Habilitado por defecto |
+| **EFS** | AES-256 con KMS | Al crear el filesystem |
+| **Redshift** | AES-256 con KMS | Al crear el cluster |
+
+:::tip Buena práctica
+Habilita el cifrado en reposo para TODOS los servicios de almacenamiento. En la mayoría de los casos no tiene impacto en rendimiento y protege contra acceso físico no autorizado.
+:::
+
+### Cifrado en Tránsito (In Transit)
+
+El cifrado en tránsito protege los datos mientras se mueven entre sistemas a través de la red.
+
+| Mecanismo | Descripción | Caso de uso |
+|---|---|---|
+| **TLS/SSL** | Protocolo estándar de cifrado de comunicaciones | HTTPS, conexiones a RDS |
+| **VPN** | Túnel cifrado entre redes | Conexión on-premises a AWS |
+| **AWS Certificate Manager** | Gestión gratuita de certificados SSL/TLS | Certificados para ALB, CloudFront |
+| **mTLS** | TLS mutuo (ambas partes se autentican) | APIs de alta seguridad |
+
+### Opciones de Cifrado en S3
+
+| Método | Descripción | Gestión de Claves |
+|---|---|---|
+| **SSE-S3** | Cifrado con claves gestionadas por S3 | AWS gestiona todo |
+| **SSE-KMS** | Cifrado con claves de KMS | Tú controlas la clave |
+| **SSE-C** | Cifrado con claves proporcionadas por el cliente | Tú proporcionas la clave en cada solicitud |
+| **Client-side** | Cifrado antes de enviar a S3 | Tú cifras/descifras localmente |
+
+---
+
+## AWS CloudTrail - Auditoría
+
+**AWS CloudTrail** registra todas las llamadas API realizadas en tu cuenta de AWS. Es esencial para auditoría, cumplimiento y detección de actividad sospechosa.
+
+### ¿Qué registra CloudTrail?
+
+| Información | Ejemplo |
+|---|---|
+| **Quién** hizo la acción | Usuario IAM, rol, servicio |
+| **Qué** acción se realizó | RunInstances, DeleteBucket, CreateUser |
+| **Cuándo** ocurrió | Timestamp exacto |
+| **Desde dónde** | Dirección IP de origen |
+| **Sobre qué recurso** | ARN del recurso afectado |
+| **Resultado** | Éxito o error (con código de error) |
+
+### Tipos de Eventos
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Management Events** | Operaciones de gestión de recursos | CreateBucket, RunInstances |
+| **Data Events** | Operaciones sobre datos | GetObject, PutObject en S3 |
+| **Insights Events** | Actividad inusual detectada automáticamente | Pico anormal de llamadas API |
+
+### Configuración de CloudTrail
+
+| Configuración | Descripción |
+|---|---|
+| **Trail** | Configuración que define qué eventos capturar y dónde almacenarlos |
+| **Multi-región** | Un trail puede capturar eventos de todas las regiones |
+| **Organization Trail** | Un trail para todas las cuentas de la organización |
+| **Almacenamiento** | Los logs se guardan en un bucket S3 |
+| **Integración** | Enviar eventos a CloudWatch Logs para alertas en tiempo real |
+
+### Buenas Prácticas con CloudTrail
+
+| Práctica | Razón |
+|---|---|
+| Habilitar en todas las regiones | Detectar actividad en regiones no utilizadas |
+| Habilitar validación de integridad de logs | Detectar si alguien modifica los logs |
+| Cifrar logs con KMS | Proteger información sensible de auditoría |
+| Enviar a CloudWatch Logs | Crear alarmas en tiempo real |
+| Retención mínima de 1 año | Cumplimiento regulatorio |
+| Restringir acceso al bucket de logs | Solo administradores de seguridad |
+
+---
+
+## AWS Config - Cumplimiento y Conformidad
+
+**AWS Config** evalúa continuamente la configuración de tus recursos AWS contra reglas de cumplimiento definidas. Te permite detectar configuraciones no conformes y mantener un historial de cambios.
+
+### Conceptos Clave
+
+| Concepto | Descripción |
+|---|---|
+| **Config Rule** | Regla que define la configuración deseada de un recurso |
+| **Conformance Pack** | Conjunto de reglas agrupadas por estándar de cumplimiento |
+| **Configuration Item** | Registro del estado de un recurso en un momento dado |
+| **Configuration Recorder** | Componente que registra cambios en los recursos |
+| **Remediation** | Acción automática para corregir recursos no conformes |
+
+### Reglas Comunes de AWS Config
+
+| Regla | Descripción |
+|---|---|
+| `s3-bucket-public-read-prohibited` | Detecta buckets S3 con acceso público de lectura |
+| `encrypted-volumes` | Verifica que los volúmenes EBS estén cifrados |
+| `iam-password-policy` | Verifica la política de contraseñas de IAM |
+| `rds-instance-public-access-check` | Detecta instancias RDS accesibles públicamente |
+| `vpc-flow-logs-enabled` | Verifica que los VPC Flow Logs estén habilitados |
+| `cloudtrail-enabled` | Verifica que CloudTrail esté habilitado |
+| `root-account-mfa-enabled` | Verifica que la cuenta root tenga MFA |
+
+### AWS Config vs CloudTrail
+
+| Aspecto | AWS Config | CloudTrail |
+|---|---|---|
+| **Propósito** | ¿Cómo está configurado un recurso? | ¿Quién hizo qué y cuándo? |
+| **Enfoque** | Estado y cumplimiento | Actividad y auditoría |
+| **Pregunta** | "¿Este bucket es público?" | "¿Quién hizo público este bucket?" |
+| **Acción** | Detectar y remediar configuraciones | Investigar incidentes |
+
+---
+
+## AWS Trusted Advisor
+
+**AWS Trusted Advisor** es un servicio que analiza tu cuenta AWS y proporciona recomendaciones en cinco categorías para optimizar tu infraestructura.
+
+### Categorías de Recomendaciones
+
+| Categoría | Descripción | Ejemplo |
+|---|---|---|
+| **Optimización de costos** | Reducir gastos innecesarios | Instancias EC2 infrautilizadas |
+| **Rendimiento** | Mejorar velocidad y eficiencia | Uso de CloudFront para contenido estático |
+| **Seguridad** | Cerrar vulnerabilidades | Security Groups con puertos abiertos al mundo |
+| **Tolerancia a fallos** | Mejorar resiliencia | Backups de RDS no habilitados |
+| **Límites de servicio** | Evitar alcanzar límites | 80% del límite de instancias EC2 |
+
+### Verificaciones de Seguridad (Gratuitas)
+
+| Verificación | Descripción |
+|---|---|
+| **MFA en cuenta root** | Verifica que la cuenta root tenga MFA habilitado |
+| **Security Groups sin restricción** | Detecta puertos abiertos a 0.0.0.0/0 |
+| **Uso de IAM** | Verifica que se usen usuarios IAM en lugar de root |
+| **Buckets S3 públicos** | Detecta buckets con permisos de acceso público |
+| **EBS snapshots públicos** | Detecta snapshots compartidos públicamente |
+
+:::tip Consejo
+Las verificaciones de seguridad básicas de Trusted Advisor están disponibles en todos los planes de soporte. Las verificaciones completas requieren un plan Business o Enterprise.
+:::
+
+---
+
+## AWS Organizations y SCPs
+
+**AWS Organizations** permite gestionar múltiples cuentas AWS de forma centralizada. Las **Service Control Policies (SCPs)** son políticas que establecen los permisos máximos para las cuentas de la organización.
+
+### Estructura de AWS Organizations
+
+```
+Organization Root
+├── OU: Producción
+│   ├── Cuenta: App-Prod
+│   └── Cuenta: Data-Prod
+├── OU: Desarrollo
+│   ├── Cuenta: App-Dev
+│   └── Cuenta: Data-Dev
+├── OU: Seguridad
+│   └── Cuenta: Security-Audit
+└── OU: Sandbox
+    └── Cuenta: Experimentación
+```
+
+### Service Control Policies (SCPs)
+
+| Característica | Descripción |
+|---|---|
+| **Propósito** | Establecer permisos máximos para cuentas |
+| **Alcance** | Se aplican a toda la cuenta o OU |
+| **Efecto** | Restringen, no otorgan permisos |
+| **Herencia** | Se heredan de OUs padres a hijos |
+| **Excepción** | No afectan a la cuenta de gestión (management account) |
+
+### Ejemplo de SCP: Denegar acceso a regiones no autorizadas
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyNonApprovedRegions",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "us-east-1",
+            "eu-west-1"
+          ]
+        }
+      }
+    }
+  ]
+}
+```
+
+### Beneficios de AWS Organizations
+
+| Beneficio | Descripción |
+|---|---|
+| **Facturación consolidada** | Una sola factura para todas las cuentas |
+| **Descuentos por volumen** | Mayor uso agregado = mejores precios |
+| **Aislamiento** | Cada cuenta es un límite de seguridad |
+| **Gobernanza** | SCPs controlan qué pueden hacer las cuentas |
+| **Automatización** | Crear cuentas programáticamente |
+
+---
+
+## Secrets Manager y Parameter Store
+
+### AWS Secrets Manager
+
+**AWS Secrets Manager** almacena, rota y gestiona credenciales de forma segura (contraseñas de bases de datos, API keys, tokens).
+
+| Característica | Descripción |
+|---|---|
+| **Rotación automática** | Rota secretos automáticamente (ej: cada 30 días) |
+| **Cifrado** | Todos los secretos cifrados con KMS |
+| **Auditoría** | Cada acceso se registra en CloudTrail |
+| **Integración** | Soporte nativo para RDS, Redshift, DocumentDB |
+| **Versionado** | Mantiene versiones anteriores del secreto |
+| **Replicación** | Replica secretos en múltiples regiones |
+
+### AWS Systems Manager Parameter Store
+
+**Parameter Store** almacena datos de configuración y secretos como pares clave-valor jerárquicos.
+
+| Característica | Descripción |
+|---|---|
+| **Tipos** | String, StringList, SecureString (cifrado con KMS) |
+| **Jerarquía** | Organización por rutas: `/app/prod/db-password` |
+| **Costo** | Tier estándar gratuito (hasta 10,000 parámetros) |
+| **Integración** | EC2, ECS, Lambda, CloudFormation |
+| **Políticas** | Notificaciones de expiración de parámetros |
+
+### Secrets Manager vs Parameter Store
+
+| Aspecto | Secrets Manager | Parameter Store |
+|---|---|---|
+| **Rotación automática** | Sí (nativa) | No (requiere Lambda manual) |
+| **Costo** | $0.40/secreto/mes | Gratuito (tier estándar) |
+| **Caso de uso principal** | Credenciales de BD, API keys | Configuración de aplicaciones |
+| **Replicación cross-region** | Sí | No |
+| **Tamaño máximo** | 64 KB | 8 KB (estándar) / 8 KB (avanzado) |
+
+---
+
+## Seguridad en VPC (Repaso)
+
+### Capas de Seguridad de Red
+
+```
+Internet
+    │
+    ▼
+┌─────────────────────────────┐
+│  AWS Shield / WAF           │  ← Protección DDoS y capa 7
+├─────────────────────────────┤
+│  Internet Gateway           │
+├─────────────────────────────┤
+│  Network ACL (NACL)         │  ← Firewall stateless a nivel de subnet
+├─────────────────────────────┤
+│  Security Group             │  ← Firewall stateful a nivel de instancia
+├─────────────────────────────┤
+│  Instancia EC2 / Recurso    │
+└─────────────────────────────┘
+```
+
+### Security Groups vs NACLs
+
+| Aspecto | Security Group | NACL |
+|---|---|---|
+| **Nivel** | Instancia (ENI) | Subnet |
+| **Estado** | Stateful (respuestas automáticas) | Stateless (reglas explícitas) |
+| **Reglas** | Solo Allow | Allow y Deny |
+| **Evaluación** | Todas las reglas se evalúan | Reglas en orden numérico |
+| **Default** | Deny all inbound, Allow all outbound | Allow all (NACL default) |
+
+### VPC Flow Logs
+
+| Aspecto | Descripción |
+|---|---|
+| **Propósito** | Registrar tráfico de red aceptado y rechazado |
+| **Niveles** | VPC, Subnet o ENI (interfaz de red) |
+| **Destino** | CloudWatch Logs o S3 |
+| **Caso de uso** | Diagnóstico de conectividad, detección de amenazas |
+| **Información** | IP origen/destino, puertos, protocolo, acción (ACCEPT/REJECT) |
+
+---
+
+## Checklist de Buenas Prácticas de Seguridad
+
+### Identidad y Acceso
+
+| Práctica | Prioridad |
+|---|---|
+| ✅ Habilitar MFA en la cuenta root | 🔴 Crítica |
+| ✅ No usar la cuenta root para tareas diarias | 🔴 Crítica |
+| ✅ Crear usuarios IAM individuales (no compartir credenciales) | 🔴 Crítica |
+| ✅ Aplicar el principio de mínimo privilegio | 🔴 Crítica |
+| ✅ Usar roles IAM en lugar de access keys cuando sea posible | 🟡 Alta |
+| ✅ Rotar access keys regularmente | 🟡 Alta |
+| ✅ Configurar política de contraseñas fuerte | 🟡 Alta |
+| ✅ Revisar permisos periódicamente (IAM Access Analyzer) | 🟡 Alta |
+
+### Datos y Cifrado
+
+| Práctica | Prioridad |
+|---|---|
+| ✅ Cifrar datos en reposo en todos los servicios | 🔴 Crítica |
+| ✅ Usar HTTPS/TLS para datos en tránsito | 🔴 Crítica |
+| ✅ No almacenar secretos en código fuente | 🔴 Crítica |
+| ✅ Usar Secrets Manager o Parameter Store para credenciales | 🟡 Alta |
+| ✅ Habilitar rotación automática de secretos | 🟡 Alta |
+| ✅ Clasificar datos por sensibilidad | 🟡 Alta |
+
+### Red y Perímetro
+
+| Práctica | Prioridad |
+|---|---|
+| ✅ No abrir puertos innecesarios en Security Groups | 🔴 Crítica |
+| ✅ Evitar 0.0.0.0/0 en reglas de ingreso (excepto HTTP/HTTPS público) | 🔴 Crítica |
+| ✅ Usar subnets privadas para recursos internos | 🟡 Alta |
+| ✅ Habilitar VPC Flow Logs | 🟡 Alta |
+| ✅ Usar AWS WAF para aplicaciones web públicas | 🟡 Alta |
+| ✅ Implementar VPC endpoints para servicios AWS | 🟢 Media |
+
+### Monitoreo y Auditoría
+
+| Práctica | Prioridad |
+|---|---|
+| ✅ Habilitar CloudTrail en todas las regiones | 🔴 Crítica |
+| ✅ Habilitar AWS Config con reglas de cumplimiento | 🟡 Alta |
+| ✅ Configurar alarmas para actividad sospechosa | 🟡 Alta |
+| ✅ Revisar Trusted Advisor regularmente | 🟡 Alta |
+| ✅ Centralizar logs en una cuenta de seguridad | 🟢 Media |
+| ✅ Implementar GuardDuty para detección de amenazas | 🟢 Media |
+
+### Gestión de Cuentas
+
+| Práctica | Prioridad |
+|---|---|
+| ✅ Usar AWS Organizations para múltiples cuentas | 🟡 Alta |
+| ✅ Separar entornos en cuentas diferentes (prod, dev, staging) | 🟡 Alta |
+| ✅ Aplicar SCPs para restringir acciones peligrosas | 🟡 Alta |
+| ✅ Tener una cuenta dedicada para logs y auditoría | 🟢 Media |
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Seguridad y Buenas Prácticas en AWS" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre seguridad en AWS:
+
+<Quiz questions={quizQuestions} title="Quiz: Seguridad y Buenas Prácticas" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [Modelo de Responsabilidad Compartida de AWS](https://aws.amazon.com/es/compliance/shared-responsibility-model/)
+- [AWS Shield - Protección DDoS](https://docs.aws.amazon.com/es_es/waf/latest/developerguide/shield-chapter.html)
+- [AWS WAF - Web Application Firewall](https://docs.aws.amazon.com/es_es/waf/latest/developerguide/waf-chapter.html)
+- [AWS KMS - Key Management Service](https://docs.aws.amazon.com/es_es/kms/latest/developerguide/overview.html)
+- [AWS CloudTrail](https://docs.aws.amazon.com/es_es/awscloudtrail/latest/userguide/cloudtrail-user-guide.html)
+- [AWS Config](https://docs.aws.amazon.com/es_es/config/latest/developerguide/WhatIsConfig.html)
+- [AWS Trusted Advisor](https://docs.aws.amazon.com/es_es/awssupport/latest/user/trusted-advisor.html)
+- [AWS Organizations](https://docs.aws.amazon.com/es_es/organizations/latest/userguide/orgs_introduction.html)
+- [AWS Secrets Manager](https://docs.aws.amazon.com/es_es/secretsmanager/latest/userguide/intro.html)
+- [AWS Systems Manager Parameter Store](https://docs.aws.amazon.com/es_es/systems-manager/latest/userguide/systems-manager-parameter-store.html)
+- [Buenas prácticas de seguridad en IAM](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/best-practices.html)
+- [Pilar de Seguridad - AWS Well-Architected Framework](https://docs.aws.amazon.com/es_es/wellarchitected/latest/security-pillar/welcome.html)

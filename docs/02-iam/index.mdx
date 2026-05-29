@@ -1,0 +1,311 @@
+---
+sidebar_position: 1
+title: "IAM - Gestión de Identidades y Accesos"
+description: "Aprende a gestionar usuarios, grupos, roles y políticas en AWS Identity and Access Management (IAM) para controlar el acceso seguro a los recursos de AWS"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# IAM - Gestión de Identidades y Accesos
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es AWS IAM y por qué es fundamental para la seguridad en la nube
+- Diferenciar entre el usuario root y los usuarios IAM
+- Crear y gestionar grupos de IAM para organizar permisos
+- Comprender cuándo y cómo usar roles de IAM
+- Interpretar y crear políticas IAM en formato JSON
+- Configurar la autenticación multifactor (MFA)
+- Aplicar el principio de mínimo privilegio en tus configuraciones
+
+---
+
+## ¿Qué es AWS IAM?
+
+**AWS Identity and Access Management (IAM)** es un servicio global de AWS que te permite controlar de forma segura el acceso a los recursos de AWS. Con IAM puedes gestionar quién está autenticado (ha iniciado sesión) y quién está autorizado (tiene permisos) para usar los recursos.
+
+IAM es uno de los primeros servicios que debes entender al trabajar con AWS, ya que toda interacción con los servicios de AWS requiere autenticación y autorización.
+
+### Características Principales de IAM
+
+- **Gratuito**: IAM no tiene costo adicional. Solo pagas por los recursos de AWS que tus usuarios consumen.
+- **Global**: IAM no es específico de una región. Los usuarios, grupos, roles y políticas que creas están disponibles en todas las regiones de AWS.
+- **Acceso compartido**: Puedes otorgar permisos a otras personas para administrar y usar recursos en tu cuenta sin compartir tu contraseña.
+- **Permisos granulares**: Puedes otorgar diferentes permisos a diferentes personas para diferentes recursos.
+- **Integración con servicios AWS**: IAM está integrado con la mayoría de los servicios de AWS.
+
+---
+
+## Usuario Root vs Usuarios IAM
+
+### Usuario Root
+
+Cuando creas una cuenta de AWS por primera vez, comienzas con una identidad conocida como el **usuario root**. Este usuario tiene acceso completo e irrestricto a todos los recursos y servicios de la cuenta.
+
+**Características del usuario root:**
+- Se crea automáticamente al abrir la cuenta de AWS
+- Tiene acceso total a todos los servicios y recursos
+- Se identifica con el correo electrónico usado para crear la cuenta
+- No se puede restringir sus permisos con políticas IAM
+
+**Tareas exclusivas del usuario root:**
+- Cambiar la configuración de la cuenta (nombre, correo, contraseña root)
+- Cerrar la cuenta de AWS
+- Cambiar o cancelar el plan de soporte de AWS
+- Restaurar permisos de un usuario IAM
+- Configurar la facturación
+
+:::warning Importante
+No uses el usuario root para tareas cotidianas. Crea un usuario IAM con permisos de administrador para el trabajo diario y protege el usuario root con MFA.
+:::
+
+### Usuarios IAM
+
+Un **usuario IAM** es una identidad que creas dentro de tu cuenta de AWS. Representa a una persona o aplicación que interactúa con los servicios de AWS.
+
+**Características de los usuarios IAM:**
+- Tienen un nombre único dentro de la cuenta
+- Pueden tener credenciales de consola (contraseña) para acceso web
+- Pueden tener claves de acceso (Access Key ID + Secret Access Key) para acceso programático
+- No tienen permisos por defecto — debes asignarlos explícitamente
+- Pueden pertenecer a uno o más grupos
+
+**Buenas prácticas para usuarios IAM:**
+- Crear un usuario IAM individual para cada persona que necesite acceso
+- Nunca compartir credenciales entre usuarios
+- Rotar las claves de acceso periódicamente
+- Eliminar usuarios y credenciales que ya no se necesiten
+
+---
+
+## Grupos de IAM
+
+Un **grupo de IAM** es una colección de usuarios IAM. Los grupos te permiten asignar permisos a múltiples usuarios a la vez, simplificando la gestión de permisos.
+
+### Características de los Grupos
+
+- Un grupo puede contener muchos usuarios
+- Un usuario puede pertenecer a múltiples grupos
+- Los grupos no pueden contener otros grupos (no se anidan)
+- No existe un grupo "todos" por defecto — debes crearlo si lo necesitas
+- Los permisos asignados al grupo se aplican automáticamente a todos sus miembros
+
+### Ejemplo de Organización con Grupos
+
+Imagina una empresa con diferentes equipos:
+
+- **Grupo Desarrolladores**: Permisos para EC2, S3, Lambda, CloudWatch
+- **Grupo Administradores**: Acceso completo a todos los servicios
+- **Grupo Auditores**: Permisos de solo lectura para CloudTrail, Config, IAM
+- **Grupo Base de Datos**: Permisos para RDS, DynamoDB, ElastiCache
+
+Si un nuevo desarrollador se une al equipo, simplemente lo agregas al grupo "Desarrolladores" y automáticamente hereda todos los permisos necesarios.
+
+---
+
+## Roles de IAM
+
+Un **rol de IAM** es una identidad con permisos específicos que puede ser asumida temporalmente por quien la necesite. A diferencia de un usuario, un rol no tiene credenciales permanentes — cuando alguien asume un rol, se le proporcionan credenciales temporales.
+
+### ¿Cuándo Usar Roles?
+
+- **Servicios de AWS que necesitan permisos**: Por ejemplo, una instancia EC2 que necesita acceder a S3. En lugar de almacenar claves de acceso en la instancia, le asignas un rol.
+- **Acceso entre cuentas (Cross-Account)**: Permitir que usuarios de otra cuenta de AWS accedan a recursos en tu cuenta.
+- **Federación de identidades**: Permitir que usuarios de un directorio corporativo (Active Directory, Google, etc.) accedan a AWS sin crear usuarios IAM individuales.
+- **Aplicaciones móviles o web**: Proporcionar acceso temporal a recursos de AWS desde aplicaciones cliente.
+
+### Componentes de un Rol
+
+- **Política de confianza (Trust Policy)**: Define quién puede asumir el rol (qué entidades son de confianza).
+- **Política de permisos (Permissions Policy)**: Define qué acciones puede realizar quien asuma el rol.
+
+### Ejemplo: Rol para una Instancia EC2
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "ec2.amazonaws.com"
+      },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
+```
+
+Esta política de confianza permite que el servicio EC2 asuma el rol, otorgando a las instancias EC2 los permisos definidos en la política de permisos del rol.
+
+---
+
+## Políticas de IAM
+
+Las **políticas de IAM** son documentos JSON que definen permisos. Especifican qué acciones están permitidas o denegadas sobre qué recursos y bajo qué condiciones.
+
+### Estructura de una Política JSON
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PermitirLecturaS3",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::mi-bucket",
+        "arn:aws:s3:::mi-bucket/*"
+      ],
+      "Condition": {
+        "IpAddress": {
+          "aws:SourceIp": "192.168.1.0/24"
+        }
+      }
+    }
+  ]
+}
+```
+
+### Elementos de una Política
+
+| Elemento | Descripción | Requerido |
+|----------|-------------|-----------|
+| **Version** | Versión del lenguaje de políticas (siempre "2012-10-17") | Sí |
+| **Statement** | Array de declaraciones de permisos | Sí |
+| **Sid** | Identificador opcional de la declaración | No |
+| **Effect** | "Allow" o "Deny" | Sí |
+| **Action** | Lista de acciones (ej: "s3:GetObject") | Sí |
+| **Resource** | ARN de los recursos afectados | Sí |
+| **Condition** | Condiciones opcionales para aplicar la política | No |
+
+### Tipos de Políticas
+
+#### Políticas Administradas por AWS (AWS Managed Policies)
+
+- Creadas y mantenidas por AWS
+- Cubren casos de uso comunes
+- Se actualizan automáticamente cuando AWS agrega nuevos servicios
+- Ejemplos: `AdministratorAccess`, `ReadOnlyAccess`, `AmazonS3FullAccess`
+
+#### Políticas Administradas por el Cliente (Customer Managed Policies)
+
+- Creadas por ti en tu cuenta de AWS
+- Control total sobre el contenido
+- Puedes adjuntarlas a múltiples usuarios, grupos o roles
+- Soportan versionamiento (hasta 5 versiones)
+
+#### Políticas en Línea (Inline Policies)
+
+- Incrustadas directamente en un usuario, grupo o rol específico
+- Relación uno a uno con la entidad
+- Se eliminan cuando se elimina la entidad
+- Útiles cuando quieres asegurar que un permiso no se asigne accidentalmente a otra entidad
+
+### Evaluación de Políticas
+
+AWS evalúa las políticas siguiendo estas reglas:
+
+1. Por defecto, todas las solicitudes son **denegadas** (denegación implícita)
+2. Un **Allow** explícito sobrescribe la denegación implícita
+3. Un **Deny** explícito siempre sobrescribe cualquier Allow
+4. Si hay un Deny explícito, la solicitud siempre se deniega, sin importar cuántos Allow existan
+
+---
+
+## Autenticación Multifactor (MFA)
+
+La **autenticación multifactor (MFA)** agrega una capa adicional de seguridad al requerir no solo una contraseña, sino también un código generado por un dispositivo que solo tú posees.
+
+### Factores de Autenticación
+
+- **Algo que sabes**: Tu contraseña
+- **Algo que tienes**: Un dispositivo MFA (teléfono, llave de seguridad)
+- **Algo que eres**: Biometría (huella digital, reconocimiento facial)
+
+MFA combina al menos dos de estos factores.
+
+### Opciones de MFA en AWS
+
+- **Aplicación de autenticación virtual**: Google Authenticator, Authy, Microsoft Authenticator
+- **Llave de seguridad U2F**: Dispositivo físico como YubiKey
+- **Dispositivo MFA de hardware**: Dispositivo dedicado que genera códigos (Gemalto)
+
+### Cuándo Habilitar MFA
+
+- **Siempre** en el usuario root
+- En todos los usuarios IAM con acceso a la consola
+- Especialmente en usuarios con permisos administrativos
+- Como requisito en políticas para acciones sensibles (eliminar recursos, cambiar configuraciones de seguridad)
+
+---
+
+## Buenas Prácticas de IAM
+
+### Principio de Mínimo Privilegio
+
+El **principio de mínimo privilegio** establece que debes otorgar solo los permisos estrictamente necesarios para realizar una tarea. Ni más, ni menos.
+
+**Cómo aplicarlo:**
+- Comienza sin permisos y agrega solo los necesarios
+- Usa AWS Access Analyzer para identificar permisos no utilizados
+- Revisa y reduce permisos periódicamente
+- Usa condiciones en las políticas para restringir aún más el acceso
+
+### Lista de Buenas Prácticas
+
+1. **Protege el usuario root**: Habilita MFA, no uses las credenciales root para tareas diarias, no crees claves de acceso para root.
+
+2. **Crea usuarios individuales**: Nunca compartas credenciales. Cada persona debe tener su propio usuario IAM.
+
+3. **Usa grupos para asignar permisos**: Gestiona permisos a nivel de grupo en lugar de usuario individual.
+
+4. **Aplica el mínimo privilegio**: Otorga solo los permisos necesarios para la tarea.
+
+5. **Habilita MFA**: Especialmente para el usuario root y usuarios con privilegios elevados.
+
+6. **Usa roles para aplicaciones en EC2**: Nunca almacenes claves de acceso en instancias EC2.
+
+7. **Rota credenciales regularmente**: Cambia contraseñas y claves de acceso periódicamente.
+
+8. **Configura una política de contraseñas fuerte**: Requiere longitud mínima, caracteres especiales, y rotación.
+
+9. **Usa AWS CloudTrail**: Monitorea y registra todas las llamadas a la API de IAM.
+
+10. **Elimina credenciales no utilizadas**: Revisa y elimina usuarios, roles y claves que ya no se necesiten.
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="AWS IAM - Gestión de Identidades y Accesos" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre IAM:
+
+<Quiz questions={quizQuestions} title="Quiz: IAM - Gestión de Identidades y Accesos" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es IAM? - Documentación oficial de AWS](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/introduction.html)
+- [Buenas prácticas de seguridad en IAM](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/best-practices.html)
+- [Políticas y permisos en IAM](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/access_policies.html)
+- [Uso de roles de IAM](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/id_roles.html)
+- [Habilitación de MFA en AWS](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/id_credentials_mfa.html)
+- [AWS Policy Generator](https://awspolicygen.s3.amazonaws.com/policygen.html)
+- [IAM Access Analyzer](https://docs.aws.amazon.com/es_es/IAM/latest/UserGuide/what-is-access-analyzer.html)

@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "name": "Run All Spec Tasks",
+  "description": "Cuando el usuario envía un mensaje, el agente verifica si contiene la palabra 'RUN' y si hay una spec activa con tareas pendientes. Si es así, ejecuta automáticamente todas las tareas pendientes de forma secuencial.",
+  "version": "1",
+  "when": {
+    "type": "promptSubmit"
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Check if the user's message contains the word \"RUN\" (case insensitive). If it does, look for any spec tasks.md file in .kiro/specs/ that has incomplete tasks (tasks with \"- [ ]\" checkboxes). If found, execute all remaining required tasks sequentially by delegating to the spec-task-execution subagent, following the Run All Tasks procedure. If the message does not contain \"RUN\", ignore this hook and respond normally to the user."
+  }
+}

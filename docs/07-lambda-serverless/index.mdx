@@ -1,0 +1,687 @@
+---
+sidebar_position: 1
+title: "Lambda y Serverless - Computación sin Servidor"
+description: "Aprende sobre AWS Lambda, arquitectura event-driven, API Gateway y patrones serverless para construir aplicaciones sin gestionar servidores"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# Lambda y Serverless - Computación sin Servidor
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es la computación serverless y sus ventajas
+- Crear y configurar funciones AWS Lambda
+- Comprender el modelo de ejecución y ciclo de vida de Lambda
+- Identificar los runtimes soportados y cuándo usar cada uno
+- Entender el modelo de precios de Lambda (solicitudes + duración)
+- Configurar fuentes de eventos (triggers) para Lambda
+- Describir los conceptos básicos de API Gateway
+- Usar Lambda Layers para compartir código entre funciones
+- Configurar variables de entorno en funciones Lambda
+- Conocer los límites y restricciones de Lambda
+- Aplicar patrones serverless comunes en arquitecturas reales
+
+---
+
+## ¿Qué es la Computación Serverless?
+
+**Serverless** (sin servidor) es un modelo de computación en la nube donde el proveedor gestiona completamente la infraestructura subyacente. Tú solo escribes y despliegas tu código; AWS se encarga de aprovisionar servidores, escalar, aplicar parches y mantener la alta disponibilidad.
+
+:::tip Aclaración
+"Serverless" no significa que no hay servidores. Los servidores existen, pero tú no los ves ni los gestionas. Es como la electricidad: usas la energía sin preocuparte por la central eléctrica.
+:::
+
+### Serverless vs. Tradicional
+
+| Aspecto | Modelo Tradicional (EC2) | Modelo Serverless (Lambda) |
+|---|---|---|
+| **Infraestructura** | Tú gestionas servidores | AWS gestiona todo |
+| **Escalado** | Manual o con Auto Scaling | Automático e instantáneo |
+| **Pago** | Por hora/segundo de instancia | Solo por ejecución (ms) |
+| **Disponibilidad** | Configurar Multi-AZ | Automática |
+| **Mantenimiento** | Parches, actualizaciones | Ninguno |
+| **Capacidad ociosa** | Pagas aunque no haya tráfico | No pagas si no se ejecuta |
+| **Tiempo de inicio** | Minutos (lanzar instancia) | Milisegundos (cold start) |
+
+### Ventajas de Serverless
+
+- **Sin gestión de servidores**: No hay que aprovisionar, escalar ni mantener infraestructura
+- **Escalado automático**: De 0 a miles de ejecuciones concurrentes sin configuración
+- **Pago por uso real**: Solo pagas cuando tu código se ejecuta (granularidad de milisegundos)
+- **Alta disponibilidad integrada**: AWS ejecuta tu código en múltiples zonas de disponibilidad
+- **Menor tiempo de desarrollo**: Enfócate en la lógica de negocio, no en la infraestructura
+
+### Desventajas y Consideraciones
+
+- **Cold starts**: La primera invocación puede tener latencia adicional (100ms - 1s)
+- **Límites de ejecución**: Máximo 15 minutos por invocación
+- **Debugging más complejo**: No puedes conectarte al servidor para depurar
+- **Vendor lock-in**: Tu código puede depender de servicios específicos de AWS
+- **Estado efímero**: Las funciones no mantienen estado entre invocaciones
+
+---
+
+## ¿Qué es AWS Lambda?
+
+**AWS Lambda** es el servicio de computación serverless de Amazon que te permite ejecutar código sin aprovisionar ni administrar servidores. Lambda ejecuta tu código solo cuando es necesario y escala automáticamente desde unas pocas solicitudes por día hasta miles por segundo.
+
+### Conceptos Fundamentales
+
+| Concepto | Descripción |
+|---|---|
+| **Función** | Tu código empaquetado y configurado para ejecutarse en Lambda |
+| **Trigger (Disparador)** | El evento que inicia la ejecución de tu función |
+| **Invocación** | Una ejecución individual de tu función |
+| **Runtime** | El entorno de ejecución (lenguaje + versión) |
+| **Handler** | La función específica dentro de tu código que Lambda llama |
+| **Evento** | Los datos de entrada que recibe tu función |
+| **Contexto** | Información sobre la invocación y el entorno de ejecución |
+
+### Modelo de Ejecución
+
+Cuando se invoca una función Lambda, ocurre lo siguiente:
+
+```
+1. Evento llega (trigger)
+     │
+     ▼
+2. Lambda busca un entorno disponible
+     │
+     ├── Si existe (warm start) → Reutiliza el entorno
+     │
+     └── Si no existe (cold start) → Crea nuevo entorno
+                                        │
+                                        ▼
+                                   Descarga código
+                                        │
+                                        ▼
+                                   Inicializa runtime
+                                        │
+                                        ▼
+                                   Ejecuta código de inicialización
+     │
+     ▼
+3. Ejecuta el handler con el evento
+     │
+     ▼
+4. Retorna respuesta
+     │
+     ▼
+5. Entorno queda "warm" para futuras invocaciones
+   (se congela después de un tiempo de inactividad)
+```
+
+### Cold Start vs. Warm Start
+
+| Tipo | Descripción | Latencia típica |
+|---|---|---|
+| **Cold Start** | Se crea un nuevo entorno de ejecución | 100ms - 1s (varía por runtime) |
+| **Warm Start** | Se reutiliza un entorno existente | 1-10ms |
+
+:::tip Consejo
+Para minimizar cold starts: usa runtimes ligeros (Python, Node.js), mantén el paquete de despliegue pequeño, y considera usar Provisioned Concurrency para funciones críticas.
+:::
+
+---
+
+## Runtimes Soportados
+
+Lambda soporta múltiples lenguajes de programación a través de runtimes gestionados:
+
+| Runtime | Versiones | Caso de uso típico |
+|---|---|---|
+| **Python** | 3.9, 3.10, 3.11, 3.12, 3.13 | Scripts, procesamiento de datos, ML, automatización |
+| **Node.js** | 18.x, 20.x, 22.x | APIs, aplicaciones web, procesamiento de eventos |
+| **Java** | 11, 17, 21 | Aplicaciones empresariales, microservicios |
+| **C# (.NET)** | .NET 6, .NET 8 | Aplicaciones empresariales, ecosistema Microsoft |
+| **Go** | Proporcionado (al2023) | Alto rendimiento, microservicios |
+| **Ruby** | 3.2, 3.3 | Scripts, aplicaciones web |
+| **Custom Runtime** | Amazon Linux 2023 | Cualquier lenguaje (Rust, C++, PHP, etc.) |
+
+### Ejemplo: Función Lambda en Python
+
+```python
+import json
+
+def lambda_handler(event, context):
+    """
+    Handler principal de la función Lambda.
+    
+    Args:
+        event: Datos del evento que disparó la función
+        context: Información del entorno de ejecución
+    
+    Returns:
+        Respuesta con código de estado y cuerpo
+    """
+    nombre = event.get('nombre', 'Mundo')
+    
+    return {
+        'statusCode': 200,
+        'body': json.dumps({
+            'mensaje': f'¡Hola, {nombre}! Desde AWS Lambda'
+        })
+    }
+```
+
+### Ejemplo: Función Lambda en Node.js
+
+```javascript
+export const handler = async (event, context) => {
+  const nombre = event.nombre || 'Mundo';
+  
+  return {
+    statusCode: 200,
+    body: JSON.stringify({
+      mensaje: `¡Hola, ${nombre}! Desde AWS Lambda`
+    })
+  };
+};
+```
+
+### ¿Qué runtime elegir?
+
+| Criterio | Recomendación |
+|---|---|
+| Menor cold start | Python o Node.js |
+| Ecosistema de ML/Data | Python |
+| APIs y microservicios web | Node.js |
+| Aplicaciones empresariales | Java o .NET |
+| Máximo rendimiento | Go o Rust (custom runtime) |
+| Prototipado rápido | Python o Node.js |
+
+---
+
+## Modelo de Precios de Lambda
+
+Lambda tiene un modelo de precios basado en dos factores: **número de solicitudes** y **duración de ejecución**.
+
+### Componentes del Precio
+
+| Componente | Detalle |
+|---|---|
+| **Solicitudes** | $0.20 por cada millón de solicitudes |
+| **Duración** | Se cobra por cada ms de ejecución × memoria asignada |
+| **Capa gratuita** | 1 millón de solicitudes + 400,000 GB-segundo por mes (siempre gratis) |
+
+### ¿Qué es un GB-segundo?
+
+Un **GB-segundo** es la unidad de medida de duración. Se calcula como:
+
+```
+GB-segundo = Memoria asignada (GB) × Tiempo de ejecución (segundos)
+```
+
+### Ejemplo de Cálculo
+
+Supongamos una función con:
+- **Memoria**: 512 MB (0.5 GB)
+- **Duración promedio**: 200 ms (0.2 segundos)
+- **Invocaciones mensuales**: 3 millones
+
+```
+Costo por solicitudes:
+  3,000,000 solicitudes - 1,000,000 (capa gratuita) = 2,000,000
+  2,000,000 × $0.20 / 1,000,000 = $0.40
+
+Costo por duración:
+  GB-segundos = 0.5 GB × 0.2 s × 3,000,000 = 300,000 GB-s
+  300,000 - 400,000 (capa gratuita) = 0 (cubierto por capa gratuita)
+
+Costo total mensual: $0.40
+```
+
+### Comparación con EC2
+
+Para el mismo escenario (3M solicitudes/mes, 200ms cada una):
+
+| Aspecto | Lambda | EC2 (t3.small) |
+|---|---|---|
+| **Costo mensual** | ~$0.40 | ~$15-30 (24/7) |
+| **Tiempo de cómputo real** | 167 horas | 720 horas (paga todo el mes) |
+| **Escalado** | Automático | Configurar Auto Scaling |
+| **Mantenimiento** | Ninguno | Parches, monitoreo |
+
+:::tip Consejo
+Lambda es extremadamente económico para cargas de trabajo intermitentes o con tráfico variable. Si tu función se ejecuta constantemente (más del 50% del tiempo), EC2 podría ser más económico.
+:::
+
+---
+
+## Fuentes de Eventos (Triggers)
+
+Lambda puede ser invocada por más de 200 servicios de AWS. Las fuentes de eventos más comunes son:
+
+### Principales Triggers
+
+| Servicio | Evento | Caso de uso |
+|---|---|---|
+| **API Gateway** | Solicitud HTTP | APIs REST/HTTP |
+| **S3** | Objeto creado/eliminado | Procesamiento de archivos, thumbnails |
+| **DynamoDB Streams** | Cambio en tabla | Replicación, notificaciones |
+| **CloudWatch Events** | Programación (cron) | Tareas programadas, limpieza |
+| **SNS** | Mensaje publicado | Notificaciones, fan-out |
+| **SQS** | Mensaje en cola | Procesamiento asíncrono |
+| **Kinesis** | Registro en stream | Procesamiento en tiempo real |
+| **CloudWatch Logs** | Nuevo log | Análisis de logs, alertas |
+| **Cognito** | Evento de autenticación | Validación de usuarios |
+| **EventBridge** | Evento personalizado | Arquitecturas event-driven |
+
+### Tipos de Invocación
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Sincrónica** | El llamador espera la respuesta | API Gateway, invocación directa |
+| **Asincrónica** | Lambda encola el evento y responde inmediatamente | S3, SNS, CloudWatch Events |
+| **Event Source Mapping** | Lambda lee de un stream o cola | DynamoDB Streams, SQS, Kinesis |
+
+### Ejemplo: Trigger de S3
+
+Cuando se sube una imagen a un bucket S3, Lambda la procesa automáticamente:
+
+```python
+import boto3
+import json
+
+def lambda_handler(event, context):
+    # Obtener información del evento S3
+    bucket = event['Records'][0]['s3']['bucket']['name']
+    key = event['Records'][0]['s3']['object']['key']
+    
+    print(f"Nuevo archivo: s3://{bucket}/{key}")
+    
+    # Procesar el archivo (ejemplo: generar thumbnail)
+    # ...
+    
+    return {
+        'statusCode': 200,
+        'body': json.dumps(f'Archivo {key} procesado exitosamente')
+    }
+```
+
+### Ejemplo: Trigger programado (CloudWatch Events / EventBridge)
+
+Ejecutar una función cada día a las 8:00 AM UTC:
+
+```
+Expresión cron: cron(0 8 * * ? *)
+```
+
+```python
+def lambda_handler(event, context):
+    # Esta función se ejecuta diariamente a las 8:00 AM
+    # Ejemplo: limpiar archivos temporales, enviar reportes
+    print("Ejecutando tarea programada diaria")
+    
+    # Tu lógica aquí...
+    
+    return {'status': 'completado'}
+```
+
+---
+
+## API Gateway
+
+**Amazon API Gateway** es un servicio completamente gestionado que facilita la creación, publicación, mantenimiento y protección de APIs a cualquier escala. Es el complemento perfecto para Lambda cuando necesitas exponer funciones como endpoints HTTP.
+
+### Tipos de API Gateway
+
+| Tipo | Descripción | Caso de uso |
+|---|---|---|
+| **HTTP API** | Más simple y económico, menor latencia | APIs simples, webhooks, proxies |
+| **REST API** | Más funcionalidades (caché, transformaciones, planes de uso) | APIs empresariales, monetización |
+| **WebSocket API** | Conexiones bidireccionales persistentes | Chat en tiempo real, notificaciones |
+
+### Arquitectura Lambda + API Gateway
+
+```
+Cliente HTTP
+     │
+     ▼
+┌─────────────────┐
+│  API Gateway    │  ← Gestiona rutas, autenticación, throttling
+│  (endpoint)     │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  AWS Lambda     │  ← Ejecuta la lógica de negocio
+│  (función)      │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  DynamoDB/RDS   │  ← Almacena datos
+│  (base de datos)│
+└─────────────────┘
+```
+
+### Características de API Gateway
+
+| Característica | Descripción |
+|---|---|
+| **Enrutamiento** | Mapea rutas HTTP (GET /users, POST /orders) a funciones Lambda |
+| **Autenticación** | Integración con Cognito, IAM, Lambda Authorizers |
+| **Throttling** | Limita solicitudes por segundo para proteger tu backend |
+| **Caché** | Almacena respuestas para reducir invocaciones a Lambda |
+| **CORS** | Configuración de Cross-Origin Resource Sharing |
+| **Stages** | Múltiples entornos (dev, staging, prod) con un solo API |
+| **Documentación** | Exportar especificación OpenAPI/Swagger |
+
+### Ejemplo: API REST con Lambda
+
+```python
+# Función Lambda que maneja múltiples rutas
+def lambda_handler(event, context):
+    http_method = event['httpMethod']
+    path = event['path']
+    
+    if path == '/usuarios' and http_method == 'GET':
+        return listar_usuarios()
+    elif path == '/usuarios' and http_method == 'POST':
+        body = json.loads(event['body'])
+        return crear_usuario(body)
+    else:
+        return {
+            'statusCode': 404,
+            'body': json.dumps({'error': 'Ruta no encontrada'})
+        }
+```
+
+---
+
+## Lambda Layers
+
+Los **Lambda Layers** son paquetes de código o datos que puedes compartir entre múltiples funciones Lambda. Son útiles para bibliotecas comunes, SDKs personalizados o archivos de configuración compartidos.
+
+### ¿Por qué usar Layers?
+
+| Sin Layers | Con Layers |
+|---|---|
+| Cada función incluye todas sus dependencias | Las dependencias comunes se comparten |
+| Paquetes de despliegue grandes y duplicados | Paquetes más pequeños y rápidos de desplegar |
+| Actualizar una biblioteca requiere redesplegar todas las funciones | Actualizar el layer actualiza todas las funciones que lo usan |
+
+### Estructura de un Layer
+
+```
+mi-layer.zip
+└── python/              ← Para runtime Python
+    └── lib/
+        └── python3.12/
+            └── site-packages/
+                ├── requests/
+                ├── boto3/
+                └── mi_utilidad/
+```
+
+### Límites de Layers
+
+| Límite | Valor |
+|---|---|
+| Layers por función | Máximo 5 |
+| Tamaño total (layers + código) | 250 MB (descomprimido) |
+| Tamaño del paquete del layer | 50 MB (comprimido) |
+
+### Ejemplo: Crear un Layer con dependencias Python
+
+```bash
+# Crear directorio con la estructura correcta
+mkdir -p mi-layer/python
+
+# Instalar dependencias en el directorio del layer
+pip install requests -t mi-layer/python/
+
+# Comprimir el layer
+cd mi-layer
+zip -r ../mi-layer.zip .
+
+# Publicar el layer en AWS
+aws lambda publish-layer-version \
+  --layer-name mis-dependencias \
+  --zip-file fileb://../mi-layer.zip \
+  --compatible-runtimes python3.12
+```
+
+---
+
+## Variables de Entorno
+
+Las **variables de entorno** te permiten configurar tu función Lambda sin modificar el código. Son ideales para almacenar configuraciones que cambian entre entornos (desarrollo, staging, producción).
+
+### Casos de Uso
+
+| Variable | Ejemplo | Propósito |
+|---|---|---|
+| `DB_HOST` | `mi-rds.abc123.us-east-1.rds.amazonaws.com` | Conexión a base de datos |
+| `TABLE_NAME` | `Pedidos-Produccion` | Nombre de tabla DynamoDB |
+| `API_KEY` | `sk-abc123...` | Clave de API externa |
+| `ENVIRONMENT` | `production` | Identificar el entorno |
+| `LOG_LEVEL` | `INFO` | Nivel de logging |
+
+### Acceder a Variables de Entorno
+
+```python
+import os
+
+def lambda_handler(event, context):
+    # Leer variables de entorno
+    table_name = os.environ['TABLE_NAME']
+    environment = os.environ.get('ENVIRONMENT', 'development')
+    log_level = os.environ.get('LOG_LEVEL', 'INFO')
+    
+    print(f"Ejecutando en: {environment}")
+    print(f"Tabla: {table_name}")
+    
+    # Tu lógica aquí...
+```
+
+### Cifrado de Variables Sensibles
+
+Para variables sensibles (contraseñas, API keys), usa **AWS KMS** para cifrarlas:
+
+| Tipo | Descripción |
+|---|---|
+| **En tránsito** | Cifradas automáticamente con la clave de servicio de Lambda |
+| **En reposo** | Puedes usar tu propia clave KMS para cifrado adicional |
+| **AWS Secrets Manager** | Alternativa recomendada para secretos que rotan |
+
+:::warning Importante
+Nunca incluyas secretos directamente en el código fuente. Usa variables de entorno cifradas o AWS Secrets Manager para gestionar credenciales de forma segura.
+:::
+
+---
+
+## Límites de Lambda
+
+Lambda tiene límites que debes conocer para diseñar tus aplicaciones correctamente:
+
+### Límites por Función
+
+| Recurso | Límite |
+|---|---|
+| **Timeout máximo** | 15 minutos (900 segundos) |
+| **Memoria** | 128 MB a 10,240 MB (10 GB) |
+| **Almacenamiento efímero (/tmp)** | 512 MB a 10,240 MB |
+| **Tamaño del paquete (comprimido)** | 50 MB (upload directo) |
+| **Tamaño del paquete (descomprimido)** | 250 MB |
+| **Variables de entorno** | 4 KB (total de todas las variables) |
+| **Capas (layers)** | Máximo 5 por función |
+
+### Límites de Concurrencia
+
+| Recurso | Límite |
+|---|---|
+| **Concurrencia por región** | 1,000 (por defecto, se puede aumentar) |
+| **Concurrencia reservada** | Configurable por función |
+| **Burst concurrency** | 500-3000 (varía por región) |
+
+### Límites de Invocación
+
+| Recurso | Límite |
+|---|---|
+| **Payload de solicitud (sincrónica)** | 6 MB |
+| **Payload de solicitud (asincrónica)** | 256 KB |
+| **Payload de respuesta** | 6 MB |
+| **Duración de invocación** | 900 segundos (15 min) |
+
+### ¿Qué hacer si alcanzas un límite?
+
+| Límite alcanzado | Solución |
+|---|---|
+| Timeout de 15 min | Dividir en funciones más pequeñas, usar Step Functions |
+| Paquete > 250 MB | Usar layers, container images (hasta 10 GB) |
+| Concurrencia | Solicitar aumento de límite a AWS |
+| Payload > 6 MB | Usar S3 para datos grandes, pasar solo la referencia |
+
+---
+
+## Patrones Serverless Comunes
+
+### Patrón 1: API Backend
+
+El patrón más común: API Gateway + Lambda + DynamoDB para crear APIs REST sin servidores.
+
+```
+Cliente → API Gateway → Lambda → DynamoDB
+                                → S3
+                                → RDS
+```
+
+**Caso de uso**: Aplicaciones web, aplicaciones móviles, microservicios.
+
+### Patrón 2: Procesamiento de Eventos
+
+Lambda reacciona a eventos de otros servicios AWS para procesar datos automáticamente.
+
+```
+S3 (archivo subido) → Lambda → Procesar/Transformar → S3 (resultado)
+                                                     → DynamoDB
+```
+
+**Caso de uso**: Procesamiento de imágenes, ETL de datos, generación de reportes.
+
+### Patrón 3: Tareas Programadas (Cron)
+
+EventBridge (CloudWatch Events) invoca Lambda en horarios definidos.
+
+```
+EventBridge (cron) → Lambda → Limpiar datos
+                            → Enviar reportes
+                            → Verificar estado
+```
+
+**Caso de uso**: Limpieza de datos, reportes diarios, health checks, sincronización.
+
+### Patrón 4: Procesamiento de Streams
+
+Lambda procesa registros de streams de datos en tiempo real.
+
+```
+DynamoDB Streams → Lambda → Actualizar índice
+Kinesis          → Lambda → Analytics en tiempo real
+SQS              → Lambda → Procesamiento asíncrono
+```
+
+**Caso de uso**: Replicación de datos, notificaciones en tiempo real, analytics.
+
+### Patrón 5: Fan-out con SNS
+
+Un evento se distribuye a múltiples funciones Lambda en paralelo.
+
+```
+Evento → SNS Topic → Lambda 1 (enviar email)
+                   → Lambda 2 (actualizar BD)
+                   → Lambda 3 (generar log)
+```
+
+**Caso de uso**: Notificaciones multicanal, procesamiento paralelo, desacoplamiento.
+
+---
+
+## AWS Step Functions (Introducción)
+
+**AWS Step Functions** es un servicio de orquestación serverless que te permite coordinar múltiples funciones Lambda y otros servicios de AWS en flujos de trabajo visuales llamados **máquinas de estado**.
+
+### ¿Por qué Step Functions?
+
+Cuando una tarea es demasiado compleja para una sola función Lambda (por ejemplo, supera los 15 minutos o tiene múltiples pasos con lógica condicional), Step Functions te permite dividirla en pasos coordinados:
+
+```
+┌─────────┐    ┌─────────────┐    ┌──────────────┐
+│ Paso 1  │───►│   Paso 2    │───►│   Paso 3     │
+│ Validar │    │  Procesar   │    │  Notificar   │
+│ datos   │    │  pedido     │    │  al cliente  │
+└─────────┘    └──────┬──────┘    └──────────────┘
+                      │
+                      ▼ (si falla)
+               ┌─────────────┐
+               │  Manejar    │
+               │  error      │
+               └─────────────┘
+```
+
+### Características Principales
+
+| Característica | Descripción |
+|---|---|
+| **Flujos visuales** | Editor visual para diseñar flujos de trabajo |
+| **Reintentos automáticos** | Configura reintentos y manejo de errores por paso |
+| **Ejecuciones paralelas** | Ejecuta múltiples pasos en paralelo |
+| **Esperas** | Pausa la ejecución por tiempo o hasta recibir un evento |
+| **Condicionales** | Lógica de bifurcación (if/else) entre pasos |
+| **Integración directa** | Se conecta con más de 200 servicios de AWS sin código |
+
+### Casos de Uso
+
+- **Procesamiento de pedidos**: Validar → Cobrar → Enviar → Notificar
+- **ETL de datos**: Extraer → Transformar → Cargar → Verificar
+- **Aprobaciones humanas**: Solicitar → Esperar aprobación → Ejecutar
+- **Machine Learning**: Preparar datos → Entrenar modelo → Evaluar → Desplegar
+
+### Tipos de Flujos
+
+| Tipo | Duración máxima | Precio | Caso de uso |
+|---|---|---|---|
+| **Standard** | Hasta 1 año | Por transición de estado | Flujos de larga duración |
+| **Express** | Hasta 5 minutos | Por ejecución + duración | Alto volumen, baja latencia |
+
+:::tip Consejo
+Usa Step Functions cuando tu lógica de negocio involucre múltiples pasos, manejo de errores complejo, o cuando necesites coordinar varios servicios de AWS. Para tareas simples, una sola función Lambda es suficiente.
+:::
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="AWS Lambda y Serverless - Computación sin Servidor" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre Lambda y Serverless:
+
+<Quiz questions={quizQuestions} title="Quiz: Lambda y Serverless" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es AWS Lambda? - Documentación oficial](https://docs.aws.amazon.com/es_es/lambda/latest/dg/welcome.html)
+- [Conceptos de Lambda](https://docs.aws.amazon.com/es_es/lambda/latest/dg/gettingstarted-concepts.html)
+- [Runtimes de Lambda](https://docs.aws.amazon.com/es_es/lambda/latest/dg/lambda-runtimes.html)
+- [Modelo de permisos de Lambda](https://docs.aws.amazon.com/es_es/lambda/latest/dg/lambda-permissions.html)
+- [Lambda Layers](https://docs.aws.amazon.com/es_es/lambda/latest/dg/chapter-layers.html)
+- [Variables de entorno en Lambda](https://docs.aws.amazon.com/es_es/lambda/latest/dg/configuration-envvars.html)
+- [Límites de Lambda](https://docs.aws.amazon.com/es_es/lambda/latest/dg/gettingstarted-limits.html)
+- [¿Qué es Amazon API Gateway?](https://docs.aws.amazon.com/es_es/apigateway/latest/developerguide/welcome.html)
+- [Patrones serverless en AWS](https://serverlessland.com/patterns)
+- [Capa gratuita de AWS - Lambda](https://aws.amazon.com/es/lambda/pricing/)

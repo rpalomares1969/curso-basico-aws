@@ -1,0 +1,480 @@
+---
+sidebar_position: 1
+title: "VPC - Redes Virtuales Privadas en AWS"
+description: "Aprende a diseñar y configurar Amazon VPC para crear redes virtuales aisladas en la nube, incluyendo subnets, tablas de rutas, gateways y controles de seguridad de red"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# VPC - Redes Virtuales Privadas en AWS
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es una VPC y por qué es necesaria para aislar recursos en la nube
+- Comprender la notación CIDR y cómo planificar rangos de direcciones IP
+- Diferenciar entre subnets públicas y privadas
+- Configurar tablas de rutas para dirigir el tráfico de red
+- Entender el rol del Internet Gateway y NAT Gateway
+- Comparar Network ACLs con Security Groups
+- Describir el concepto de VPC Peering para conectar redes
+- Identificar las características de la VPC por defecto
+
+---
+
+## ¿Qué es una VPC?
+
+**Amazon Virtual Private Cloud (VPC)** es un servicio que te permite crear una red virtual lógicamente aislada dentro de la nube de AWS. Dentro de esta red defines tu propio espacio de direcciones IP, creas subnets, configuras tablas de rutas y controlas el tráfico de red entrante y saliente.
+
+Piensa en una VPC como tu propio centro de datos virtual en la nube. Tienes control total sobre el entorno de red, incluyendo la selección de rangos de IP, la creación de subnets y la configuración de gateways.
+
+### ¿Por qué necesitas una VPC?
+
+- **Aislamiento**: Tus recursos están separados de los de otros clientes de AWS y de otras VPCs tuyas.
+- **Control de acceso**: Defines exactamente qué tráfico puede entrar y salir de tu red.
+- **Seguridad**: Puedes crear capas de seguridad con Security Groups y Network ACLs.
+- **Personalización**: Eliges tu propio rango de direcciones IP, creas subnets y configuras el enrutamiento.
+- **Conectividad híbrida**: Puedes conectar tu VPC con tu red corporativa mediante VPN o AWS Direct Connect.
+
+### Componentes Principales de una VPC
+
+| Componente | Función |
+|---|---|
+| **VPC** | La red virtual principal con un rango CIDR definido |
+| **Subnet** | Subdivisión de la VPC en una zona de disponibilidad específica |
+| **Route Table** | Define hacia dónde se dirige el tráfico de red |
+| **Internet Gateway** | Permite comunicación entre la VPC e Internet |
+| **NAT Gateway** | Permite que recursos privados accedan a Internet sin ser accesibles desde fuera |
+| **Network ACL** | Firewall a nivel de subnet (stateless) |
+| **Security Group** | Firewall a nivel de instancia (stateful) |
+
+---
+
+## Notación CIDR
+
+Antes de crear una VPC, necesitas entender la **notación CIDR (Classless Inter-Domain Routing)**, que es la forma en que se definen los rangos de direcciones IP.
+
+### ¿Qué es CIDR?
+
+CIDR usa el formato `dirección-IP/prefijo` donde el prefijo indica cuántos bits de la dirección son fijos (la parte de red) y cuántos son variables (la parte de host).
+
+### Ejemplos Comunes
+
+| CIDR | Rango de IPs | Cantidad de IPs |
+|---|---|---|
+| `10.0.0.0/16` | 10.0.0.0 - 10.0.255.255 | 65,536 |
+| `10.0.0.0/24` | 10.0.0.0 - 10.0.0.255 | 256 |
+| `10.0.1.0/24` | 10.0.1.0 - 10.0.1.255 | 256 |
+| `192.168.0.0/16` | 192.168.0.0 - 192.168.255.255 | 65,536 |
+| `172.16.0.0/12` | 172.16.0.0 - 172.31.255.255 | 1,048,576 |
+
+### Regla Rápida
+
+- Cuanto **menor** es el número después de la barra, **más grande** es la red (más IPs disponibles).
+- `/16` = 65,536 IPs (ideal para una VPC completa).
+- `/24` = 256 IPs (ideal para una subnet).
+- `/28` = 16 IPs (la subnet más pequeña permitida en AWS).
+
+### Rangos Privados (RFC 1918)
+
+AWS permite usar los siguientes rangos de IP privados para tus VPCs:
+
+- `10.0.0.0/8` (10.0.0.0 – 10.255.255.255)
+- `172.16.0.0/12` (172.16.0.0 – 172.31.255.255)
+- `192.168.0.0/16` (192.168.0.0 – 192.168.255.255)
+
+:::tip Consejo
+Para la mayoría de los casos, un CIDR `/16` (como `10.0.0.0/16`) es una buena elección para tu VPC. Te da 65,536 direcciones IP, suficientes para dividir en muchas subnets.
+:::
+
+### IPs Reservadas por AWS
+
+En cada subnet, AWS reserva **5 direcciones IP** que no puedes usar:
+
+| IP | Uso |
+|---|---|
+| Primera IP (x.x.x.0) | Dirección de red |
+| Segunda IP (x.x.x.1) | Router de la VPC |
+| Tercera IP (x.x.x.2) | Servidor DNS de AWS |
+| Cuarta IP (x.x.x.3) | Reservada para uso futuro |
+| Última IP (x.x.x.255) | Dirección de broadcast |
+
+Por ejemplo, en una subnet `10.0.1.0/24` (256 IPs), solo puedes usar 251 direcciones.
+
+---
+
+## Subnets
+
+Una **subnet** (subred) es una subdivisión de tu VPC que reside en una **zona de disponibilidad** específica. Las subnets te permiten organizar y aislar recursos dentro de tu VPC.
+
+### Subnets Públicas vs. Privadas
+
+La diferencia entre una subnet pública y una privada radica en su **tabla de rutas**:
+
+| Característica | Subnet Pública | Subnet Privada |
+|---|---|---|
+| **Ruta a Internet** | Tiene ruta al Internet Gateway | No tiene ruta directa a Internet |
+| **IP pública** | Las instancias pueden tener IP pública | Las instancias solo tienen IP privada |
+| **Accesible desde Internet** | Sí (si el Security Group lo permite) | No directamente |
+| **Acceso a Internet** | Directo a través del IGW | A través de NAT Gateway (si se configura) |
+| **Casos de uso** | Servidores web, load balancers | Bases de datos, servidores de aplicación |
+
+### Arquitectura Típica Multi-AZ
+
+Una arquitectura bien diseñada distribuye subnets en múltiples zonas de disponibilidad para alta disponibilidad:
+
+```
+VPC (10.0.0.0/16)
+├── AZ-a
+│   ├── Subnet Pública (10.0.1.0/24)  → Servidores web
+│   └── Subnet Privada (10.0.3.0/24)  → Base de datos
+├── AZ-b
+│   ├── Subnet Pública (10.0.2.0/24)  → Servidores web
+│   └── Subnet Privada (10.0.4.0/24)  → Base de datos
+```
+
+### Buenas Prácticas para Subnets
+
+- **Distribuir en múltiples AZs**: Coloca subnets en al menos 2 zonas de disponibilidad para alta disponibilidad.
+- **Separar por función**: Usa subnets diferentes para recursos públicos (web) y privados (datos).
+- **Planificar el tamaño**: Usa `/24` para subnets estándar (251 IPs utilizables) o `/20` para subnets grandes.
+- **Dejar espacio para crecer**: No uses todo el rango CIDR de la VPC inmediatamente.
+
+---
+
+## Tablas de Rutas (Route Tables)
+
+Una **tabla de rutas** contiene un conjunto de reglas (rutas) que determinan hacia dónde se dirige el tráfico de red desde tu subnet o gateway.
+
+### ¿Cómo Funcionan?
+
+Cada subnet debe estar asociada a una tabla de rutas. Cuando un paquete de red sale de una instancia, la VPC consulta la tabla de rutas de la subnet para decidir hacia dónde enviarlo.
+
+### Estructura de una Ruta
+
+| Campo | Descripción |
+|---|---|
+| **Destination** | El rango CIDR de destino del tráfico |
+| **Target** | Hacia dónde enviar el tráfico (gateway, instancia, etc.) |
+
+### Ejemplo: Tabla de Rutas de Subnet Pública
+
+| Destination | Target | Descripción |
+|---|---|---|
+| `10.0.0.0/16` | local | Tráfico interno de la VPC |
+| `0.0.0.0/0` | igw-xxxxx | Todo el demás tráfico va al Internet Gateway |
+
+### Ejemplo: Tabla de Rutas de Subnet Privada
+
+| Destination | Target | Descripción |
+|---|---|---|
+| `10.0.0.0/16` | local | Tráfico interno de la VPC |
+| `0.0.0.0/0` | nat-xxxxx | Todo el demás tráfico va al NAT Gateway |
+
+### Ruta Local
+
+Toda tabla de rutas incluye automáticamente una **ruta local** que permite la comunicación entre todos los recursos dentro de la VPC. Esta ruta no se puede eliminar ni modificar.
+
+### Tabla de Rutas Principal
+
+- Cada VPC tiene una **tabla de rutas principal** creada automáticamente.
+- Las subnets que no están asociadas explícitamente a una tabla de rutas usan la tabla principal.
+- Es buena práctica crear tablas de rutas personalizadas y asociarlas explícitamente a cada subnet.
+
+:::warning Importante
+La ruta `0.0.0.0/0` significa "todo el tráfico que no coincida con otra ruta más específica". Si apunta al Internet Gateway, la subnet es pública. Si apunta al NAT Gateway, la subnet es privada con acceso a Internet saliente.
+:::
+
+---
+
+## Internet Gateway (IGW)
+
+Un **Internet Gateway** es un componente de la VPC que permite la comunicación entre los recursos de tu VPC e Internet. Es horizontalmente escalable, redundante y de alta disponibilidad.
+
+### Características
+
+- **Uno por VPC**: Solo puedes adjuntar un Internet Gateway a una VPC.
+- **Sin costo adicional**: No tiene cargos por hora ni por datos (los cargos de transferencia de datos son del servicio, no del IGW).
+- **Alta disponibilidad**: AWS lo gestiona y es redundante automáticamente.
+- **Bidireccional**: Permite tráfico entrante (desde Internet) y saliente (hacia Internet).
+
+### ¿Cómo Funciona?
+
+Para que una instancia en tu VPC pueda comunicarse con Internet, necesitas:
+
+1. Un **Internet Gateway** adjunto a la VPC.
+2. Una **ruta** en la tabla de rutas de la subnet que apunte al IGW (`0.0.0.0/0 → igw-xxxxx`).
+3. Una **IP pública** o **Elastic IP** asignada a la instancia.
+4. Un **Security Group** que permita el tráfico deseado.
+
+### Elastic IP
+
+Una **Elastic IP** es una dirección IPv4 pública estática que puedes asignar a una instancia o un NAT Gateway. A diferencia de las IPs públicas automáticas, una Elastic IP persiste aunque detengas y reinicies la instancia.
+
+---
+
+## NAT Gateway
+
+Un **NAT Gateway** (Network Address Translation) permite que las instancias en subnets **privadas** accedan a Internet (por ejemplo, para descargar actualizaciones) sin ser accesibles desde Internet.
+
+### ¿Por qué es necesario?
+
+Las instancias en subnets privadas no tienen IP pública ni ruta directa a Internet. Sin embargo, a menudo necesitan:
+
+- Descargar actualizaciones del sistema operativo.
+- Acceder a APIs externas.
+- Descargar dependencias de paquetes.
+
+El NAT Gateway resuelve esto traduciendo las direcciones IP privadas a una IP pública para el tráfico saliente.
+
+### Características del NAT Gateway
+
+| Característica | Detalle |
+|---|---|
+| **Ubicación** | Se crea en una subnet **pública** |
+| **Elastic IP** | Requiere una Elastic IP asociada |
+| **Ancho de banda** | Hasta 100 Gbps |
+| **Alta disponibilidad** | Redundante dentro de una AZ |
+| **Costo** | Cargo por hora + cargo por GB procesado |
+| **Dirección** | Solo permite tráfico saliente (no entrante desde Internet) |
+
+### NAT Gateway vs. NAT Instance
+
+| Aspecto | NAT Gateway | NAT Instance |
+|---|---|---|
+| **Gestión** | Gestionado por AWS | Gestionado por ti |
+| **Disponibilidad** | Alta disponibilidad en la AZ | Depende de tu configuración |
+| **Ancho de banda** | Hasta 100 Gbps | Depende del tipo de instancia |
+| **Costo** | Más caro pero sin mantenimiento | Más barato pero requiere mantenimiento |
+| **Security Groups** | No se pueden asociar | Se pueden asociar |
+
+### Arquitectura con NAT Gateway
+
+```
+Internet
+    │
+    ▼
+Internet Gateway
+    │
+    ▼
+Subnet Pública (10.0.1.0/24)
+    │── NAT Gateway (con Elastic IP)
+    │── Servidor Web (IP pública)
+    │
+    ▼ (ruta 0.0.0.0/0 → nat-gw)
+Subnet Privada (10.0.3.0/24)
+    │── Base de datos (solo IP privada)
+    │── Servidor de aplicación (solo IP privada)
+```
+
+:::tip Consejo
+Para alta disponibilidad, crea un NAT Gateway en cada zona de disponibilidad donde tengas subnets privadas. Así, si una AZ falla, las instancias en otras AZs mantienen su acceso a Internet.
+:::
+
+---
+
+## Network ACLs vs. Security Groups
+
+AWS ofrece dos niveles de seguridad de red: **Network ACLs** (a nivel de subnet) y **Security Groups** (a nivel de instancia). Ambos trabajan juntos para proteger tus recursos.
+
+### Comparación Detallada
+
+| Característica | Network ACL | Security Group |
+|---|---|---|
+| **Nivel** | Subnet | Instancia (ENI) |
+| **Estado** | Stateless (evalúa entrada y salida por separado) | Stateful (si permite entrada, la respuesta sale automáticamente) |
+| **Reglas** | Permite y deniega (Allow/Deny) | Solo permite (Allow). Todo lo demás se deniega implícitamente |
+| **Orden de evaluación** | Se evalúan en orden numérico, se aplica la primera coincidencia | Se evalúan todas las reglas, se permite si alguna coincide |
+| **Aplicación** | Se aplica a todas las instancias en la subnet | Se aplica solo a las instancias asociadas |
+| **Por defecto** | Permite todo el tráfico (entrada y salida) | Deniega todo el tráfico entrante, permite todo el saliente |
+
+### Network ACLs (NACLs)
+
+Las Network ACLs son como un firewall a nivel de subnet:
+
+- **Stateless**: Si permites tráfico entrante en el puerto 80, debes crear una regla separada para permitir el tráfico de respuesta saliente.
+- **Reglas numeradas**: Se evalúan en orden ascendente (la regla 100 se evalúa antes que la 200).
+- **Primera coincidencia gana**: Una vez que el tráfico coincide con una regla, se aplica esa acción y no se evalúan más reglas.
+- **Regla por defecto**: La última regla (asterisco *) deniega todo el tráfico que no coincidió con ninguna regla anterior.
+
+### Ejemplo de Network ACL
+
+| Regla # | Tipo | Protocolo | Puerto | Origen/Destino | Permitir/Denegar |
+|---|---|---|---|---|---|
+| 100 | HTTP | TCP | 80 | 0.0.0.0/0 | ALLOW |
+| 110 | HTTPS | TCP | 443 | 0.0.0.0/0 | ALLOW |
+| 120 | SSH | TCP | 22 | 10.0.0.0/16 | ALLOW |
+| * | Todo | Todo | Todo | 0.0.0.0/0 | DENY |
+
+### Security Groups
+
+Los Security Groups son como un firewall a nivel de instancia:
+
+- **Stateful**: Si permites tráfico entrante, la respuesta se permite automáticamente sin necesidad de una regla de salida explícita.
+- **Solo reglas de Allow**: No puedes crear reglas de denegación. Todo lo que no está explícitamente permitido se deniega.
+- **Se evalúan todas las reglas**: No hay orden de prioridad; si alguna regla permite el tráfico, se permite.
+- **Referencia entre grupos**: Puedes referenciar otro Security Group como origen, lo que es muy útil para arquitecturas en capas.
+
+### Ejemplo de Security Group (Servidor Web)
+
+**Reglas de entrada (Inbound):**
+
+| Tipo | Protocolo | Puerto | Origen |
+|---|---|---|---|
+| HTTP | TCP | 80 | 0.0.0.0/0 |
+| HTTPS | TCP | 443 | 0.0.0.0/0 |
+| SSH | TCP | 22 | sg-admin (Security Group de administración) |
+
+**Reglas de salida (Outbound):**
+
+| Tipo | Protocolo | Puerto | Destino |
+|---|---|---|---|
+| Todo el tráfico | Todo | Todo | 0.0.0.0/0 |
+
+### Cuándo Usar Cada Uno
+
+- **Security Groups**: Tu primera línea de defensa. Úsalos siempre para controlar el acceso a cada instancia.
+- **Network ACLs**: Una capa adicional de seguridad. Úsalos para bloquear rangos de IP específicos o como defensa en profundidad a nivel de subnet.
+
+---
+
+## VPC Peering
+
+**VPC Peering** es una conexión de red entre dos VPCs que permite enrutar tráfico entre ellas usando direcciones IP privadas. Las instancias en ambas VPCs se comunican como si estuvieran en la misma red.
+
+### Características
+
+- **Entre cuentas**: Puedes crear peering entre VPCs de diferentes cuentas de AWS.
+- **Entre regiones**: Puedes conectar VPCs en diferentes regiones (inter-region peering).
+- **Sin gateway ni VPN**: El tráfico no pasa por Internet ni por un gateway de VPN.
+- **No transitivo**: Si VPC-A está conectada con VPC-B, y VPC-B con VPC-C, VPC-A **no** puede comunicarse con VPC-C a través de VPC-B.
+
+### Requisitos
+
+- Los rangos CIDR de las VPCs **no deben solaparse**.
+- Ambas partes deben aceptar la solicitud de peering.
+- Se deben actualizar las tablas de rutas en ambas VPCs para dirigir el tráfico al peering connection.
+
+### Ejemplo de Configuración
+
+```
+VPC-A (10.0.0.0/16) ←── Peering ──→ VPC-B (172.16.0.0/16)
+
+Tabla de rutas VPC-A:
+  172.16.0.0/16 → pcx-xxxxx (peering connection)
+
+Tabla de rutas VPC-B:
+  10.0.0.0/16 → pcx-xxxxx (peering connection)
+```
+
+### Limitaciones
+
+- **No transitivo**: Cada par de VPCs necesita su propia conexión de peering.
+- **Sin solapamiento CIDR**: Las VPCs conectadas no pueden tener rangos de IP que se solapen.
+- **Límite de conexiones**: Máximo 50 peering connections activas por VPC (se puede solicitar aumento).
+
+:::tip Consejo
+Para conectar muchas VPCs entre sí, considera usar **AWS Transit Gateway** en lugar de múltiples peering connections. Transit Gateway actúa como un hub central que simplifica la topología de red.
+:::
+
+---
+
+## VPC por Defecto (Default VPC)
+
+Cuando creas una cuenta de AWS, cada región viene con una **VPC por defecto** preconfigurada. Esto permite lanzar instancias inmediatamente sin necesidad de crear y configurar una VPC manualmente.
+
+### Características de la VPC por Defecto
+
+| Característica | Valor |
+|---|---|
+| **CIDR** | 172.31.0.0/16 |
+| **Subnets** | Una subnet pública por cada AZ en la región |
+| **Internet Gateway** | Adjunto automáticamente |
+| **Tabla de rutas** | Con ruta al Internet Gateway |
+| **NACL** | Permite todo el tráfico |
+| **IP pública automática** | Las instancias reciben IP pública por defecto |
+
+### ¿Cuándo Usar la VPC por Defecto?
+
+- **Pruebas y aprendizaje**: Perfecta para experimentar sin preocuparte por la configuración de red.
+- **Prototipos rápidos**: Cuando necesitas lanzar algo rápidamente.
+- **Aplicaciones simples**: Para cargas de trabajo que no requieren aislamiento de red complejo.
+
+### ¿Cuándo Crear una VPC Personalizada?
+
+- **Producción**: Siempre crea VPCs personalizadas para cargas de trabajo de producción.
+- **Requisitos de seguridad**: Cuando necesitas subnets privadas, NACLs personalizadas o rangos de IP específicos.
+- **Multi-tier**: Para arquitecturas con capas separadas (web, aplicación, datos).
+- **Conectividad híbrida**: Cuando necesitas conectar con tu red corporativa.
+
+:::warning Importante
+La VPC por defecto es conveniente para aprender, pero **no se recomienda para producción**. Crea siempre VPCs personalizadas con subnets públicas y privadas para cargas de trabajo reales.
+:::
+
+---
+
+## Diseño de una VPC para Producción
+
+Una VPC bien diseñada para producción típicamente incluye:
+
+### Arquitectura de Referencia
+
+```
+VPC (10.0.0.0/16)
+│
+├── Subnets Públicas (para recursos accesibles desde Internet)
+│   ├── 10.0.1.0/24 (AZ-a) → Load Balancer, NAT Gateway
+│   └── 10.0.2.0/24 (AZ-b) → Load Balancer, NAT Gateway
+│
+├── Subnets Privadas - Aplicación
+│   ├── 10.0.10.0/24 (AZ-a) → Servidores de aplicación
+│   └── 10.0.11.0/24 (AZ-b) → Servidores de aplicación
+│
+└── Subnets Privadas - Datos
+    ├── 10.0.20.0/24 (AZ-a) → RDS, ElastiCache
+    └── 10.0.21.0/24 (AZ-b) → RDS, ElastiCache
+```
+
+### Lista de Verificación
+
+- ✅ VPC con CIDR suficiente para crecimiento futuro (`/16`)
+- ✅ Subnets en al menos 2 zonas de disponibilidad
+- ✅ Subnets públicas solo para recursos que necesitan acceso directo desde Internet
+- ✅ Subnets privadas para aplicaciones y bases de datos
+- ✅ NAT Gateway en cada AZ para alta disponibilidad
+- ✅ Security Groups restrictivos (principio de mínimo privilegio)
+- ✅ Network ACLs como capa adicional de seguridad
+- ✅ Flow Logs habilitados para auditoría de tráfico
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Amazon VPC - Redes Virtuales Privadas en AWS" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre VPC:
+
+<Quiz questions={quizQuestions} title="Quiz: VPC - Redes Virtuales Privadas en AWS" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es Amazon VPC? - Documentación oficial](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/what-is-amazon-vpc.html)
+- [Subnets en Amazon VPC](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/configure-subnets.html)
+- [Tablas de rutas en VPC](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/VPC_Route_Tables.html)
+- [Internet Gateways](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/VPC_Internet_Gateway.html)
+- [NAT Gateways](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/vpc-nat-gateway.html)
+- [Network ACLs](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/vpc-network-acls.html)
+- [Security Groups para tu VPC](https://docs.aws.amazon.com/es_es/vpc/latest/userguide/vpc-security-groups.html)
+- [VPC Peering](https://docs.aws.amazon.com/es_es/vpc/latest/peering/what-is-vpc-peering.html)
+- [Capa gratuita de AWS - VPC](https://aws.amazon.com/es/free/)

@@ -1,0 +1,107 @@
+---
+sidebar_position: 2
+title: "Ejercicios: Introducción a Cloud y AWS"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: Introducción a Cloud y AWS
+
+Estos ejercicios prácticos te guiarán en tus primeros pasos con Amazon Web Services. Completarás la creación de una cuenta, explorarás la consola de administración e instalarás las herramientas de línea de comandos necesarias para el resto del curso.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear una cuenta de AWS"
+  objective="Registrarte en AWS y configurar tu cuenta para aprovechar la capa gratuita (Free Tier)."
+  steps={[
+    {
+      instruction: "Visita la página de registro de AWS en https://aws.amazon.com y haz clic en 'Crear una cuenta de AWS'.",
+      expectedOutcome: "Se abre el formulario de registro de AWS."
+    },
+    {
+      instruction: "Completa el formulario con tu correo electrónico, contraseña y nombre de cuenta. Selecciona 'Personal' como tipo de cuenta.",
+      expectedOutcome: "Recibes un correo de verificación en tu bandeja de entrada."
+    },
+    {
+      instruction: "Ingresa la información de contacto y un método de pago válido (tarjeta de crédito o débito). AWS realizará un cargo temporal de verificación.",
+      expectedOutcome: "Tu método de pago es verificado correctamente."
+    },
+    {
+      instruction: "Selecciona el plan de soporte 'Basic Support - Free' (gratuito) para aprovechar el Free Tier.",
+      expectedOutcome: "Tu cuenta de AWS está activa y puedes acceder a la Consola de Administración."
+    },
+    {
+      instruction: "Activa la autenticación multifactor (MFA) para el usuario root. Ve a IAM > Security credentials > Assign MFA device y configura una aplicación de autenticación.",
+      code: "# Aplicaciones MFA recomendadas:\n# - Google Authenticator (iOS/Android)\n# - Microsoft Authenticator (iOS/Android)\n# - Authy (iOS/Android/Desktop)",
+      language: "bash",
+      expectedOutcome: "MFA está habilitado para tu cuenta root, añadiendo una capa extra de seguridad."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Explorar la Consola de Administración de AWS"
+  objective="Familiarizarte con la interfaz de la consola de AWS, identificar servicios clave y entender la navegación por regiones."
+  steps={[
+    {
+      instruction: "Inicia sesión en la Consola de Administración de AWS en https://console.aws.amazon.com con las credenciales de tu cuenta.",
+      expectedOutcome: "Accedes al dashboard principal de la consola de AWS."
+    },
+    {
+      instruction: "Usa la barra de búsqueda superior para buscar el servicio 'EC2'. Observa cómo se muestran los servicios y las funcionalidades relacionadas.",
+      expectedOutcome: "Puedes ver el panel de EC2 con información sobre instancias, volúmenes y grupos de seguridad."
+    },
+    {
+      instruction: "Cambia la región activa usando el selector en la esquina superior derecha. Selecciona 'US East (N. Virginia) - us-east-1' y luego cambia a 'EU (Ireland) - eu-west-1'.",
+      expectedOutcome: "Observas que los recursos mostrados cambian según la región seleccionada, ya que cada región es independiente."
+    },
+    {
+      instruction: "Navega al servicio 'Billing and Cost Management' buscándolo en la barra de búsqueda. Revisa la sección de Free Tier para ver tu uso actual.",
+      expectedOutcome: "Puedes ver el estado de uso de tu capa gratuita y los servicios disponibles sin costo."
+    },
+    {
+      instruction: "Explora el menú 'Services' y localiza las categorías principales: Compute, Storage, Database, Networking y Security. Identifica al menos un servicio en cada categoría.",
+      expectedOutcome: "Identificas servicios como EC2 (Compute), S3 (Storage), RDS (Database), VPC (Networking) e IAM (Security)."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Instalar y configurar AWS CLI"
+  objective="Instalar la interfaz de línea de comandos de AWS (CLI v2) y configurarla con credenciales de acceso para interactuar con los servicios de AWS desde tu terminal."
+  steps={[
+    {
+      instruction: "Descarga e instala AWS CLI v2 según tu sistema operativo. En Windows, descarga el instalador MSI desde la página oficial.",
+      code: "# Windows (descarga el instalador MSI):\n# https://awscli.amazonaws.com/AWSCLIV2.msi\n\n# macOS:\ncurl \"https://awscli.amazonaws.com/AWSCLIV2.pkg\" -o \"AWSCLIV2.pkg\"\nsudo installer -pkg AWSCLIV2.pkg -target /\n\n# Linux:\ncurl \"https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip\" -o \"awscliv2.zip\"\nunzip awscliv2.zip\nsudo ./aws/install",
+      language: "bash",
+      expectedOutcome: "AWS CLI v2 se instala correctamente en tu sistema."
+    },
+    {
+      instruction: "Verifica que la instalación fue exitosa comprobando la versión instalada.",
+      code: "aws --version",
+      language: "bash",
+      expectedOutcome: "Se muestra la versión de AWS CLI, por ejemplo: aws-cli/2.x.x Python/3.x.x"
+    },
+    {
+      instruction: "Crea un usuario IAM para acceso programático. Ve a la consola de AWS > IAM > Users > Create user. Asigna el nombre 'cli-admin' y adjunta la política 'AdministratorAccess' (solo para aprendizaje, en producción usa permisos mínimos).",
+      expectedOutcome: "Se crea el usuario IAM y puedes generar credenciales de acceso (Access Key ID y Secret Access Key)."
+    },
+    {
+      instruction: "Configura AWS CLI con las credenciales del usuario IAM creado. Usa la región us-east-1 como predeterminada.",
+      code: "aws configure\n# AWS Access Key ID: [tu-access-key-id]\n# AWS Secret Access Key: [tu-secret-access-key]\n# Default region name: us-east-1\n# Default output format: json",
+      language: "bash",
+      expectedOutcome: "Las credenciales se guardan en ~/.aws/credentials y la configuración en ~/.aws/config."
+    },
+    {
+      instruction: "Verifica que la configuración funciona correctamente listando los buckets de S3 y obteniendo la identidad del usuario.",
+      code: "# Verificar identidad\naws sts get-caller-identity\n\n# Listar buckets de S3 (puede estar vacío si es una cuenta nueva)\naws s3 ls",
+      language: "bash",
+      expectedOutcome: "El comando get-caller-identity muestra tu Account ID, ARN del usuario y UserId, confirmando que la CLI está configurada correctamente."
+    }
+  ]}
+/>

@@ -1,0 +1,161 @@
+/* Landing Page Styles */
+
+.hero {
+  padding: 4rem 2rem;
+  text-align: center;
+  background: linear-gradient(135deg, var(--aws-dark-blue) 0%, #1a2332 100%);
+  color: #ffffff;
+}
+
+.heroTitle {
+  font-size: 3rem;
+  font-weight: 800;
+  margin-bottom: 1rem;
+  line-height: 1.2;
+}
+
+.heroTagline {
+  font-size: 1.35rem;
+  color: #d5dbdb;
+  margin-bottom: 2.5rem;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+  line-height: 1.5;
+}
+
+.ctaButton {
+  display: inline-block;
+  padding: 1rem 2.5rem;
+  background-color: var(--aws-orange);
+  color: var(--aws-dark-blue);
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 1.15rem;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.ctaButton:hover {
+  background-color: #e68a00;
+  color: var(--aws-dark-blue);
+  transform: translateY(-2px);
+  text-decoration: none;
+}
+
+/* Modules Overview Section */
+.modulesSection {
+  padding: 4rem 2rem;
+  background-color: var(--aws-light-bg);
+}
+
+.modulesSectionTitle {
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+  color: var(--ifm-font-color-base);
+}
+
+.modulesSectionSubtitle {
+  text-align: center;
+  font-size: 1.1rem;
+  color: var(--ifm-font-color-secondary);
+  margin-bottom: 3rem;
+}
+
+.modulesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.5rem;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.moduleCard {
+  background: var(--ifm-background-color);
+  border: 1px solid var(--aws-border-color);
+  border-radius: 8px;
+  padding: 1.5rem;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.moduleCard:hover {
+  border-color: var(--aws-orange);
+  box-shadow: 0 4px 12px rgba(255, 153, 0, 0.1);
+}
+
+.moduleNumber {
+  display: inline-block;
+  background-color: var(--aws-orange);
+  color: var(--aws-dark-blue);
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+  margin-bottom: 0.75rem;
+}
+
+.moduleCardTitle {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: var(--ifm-font-color-base);
+}
+
+.moduleCardDescription {
+  font-size: 0.95rem;
+  color: var(--ifm-font-color-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .hero {
+    padding: 3rem 1.5rem;
+  }
+
+  .heroTitle {
+    font-size: 2.25rem;
+  }
+
+  .heroTagline {
+    font-size: 1.15rem;
+  }
+
+  .modulesSection {
+    padding: 3rem 1.5rem;
+  }
+
+  .modulesSectionTitle {
+    font-size: 1.75rem;
+  }
+
+  .modulesGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero {
+    padding: 2.5rem 1rem;
+  }
+
+  .heroTitle {
+    font-size: 1.85rem;
+  }
+
+  .heroTagline {
+    font-size: 1rem;
+  }
+
+  .ctaButton {
+    padding: 0.85rem 2rem;
+    font-size: 1rem;
+  }
+
+  .modulesSection {
+    padding: 2.5rem 1rem;
+  }
+}

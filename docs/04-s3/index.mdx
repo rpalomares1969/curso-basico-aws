@@ -1,0 +1,469 @@
+---
+sidebar_position: 1
+title: "S3 - Almacenamiento de Objetos en la Nube"
+description: "Aprende a usar Amazon S3 para almacenar y gestionar objetos en la nube, incluyendo buckets, clases de almacenamiento, versionado y políticas de ciclo de vida"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# S3 - Almacenamiento de Objetos en la Nube
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es Amazon S3 y el concepto de almacenamiento de objetos
+- Crear y configurar buckets con las convenciones de nomenclatura correctas
+- Comprender la estructura de los objetos (claves, metadatos, límites de tamaño)
+- Diferenciar entre las clases de almacenamiento y elegir la adecuada
+- Configurar versionado para proteger datos contra eliminaciones accidentales
+- Crear políticas de ciclo de vida para optimizar costos
+- Aplicar políticas de bucket y ACLs para controlar el acceso
+- Configurar un bucket como sitio web estático
+- Comprender las opciones de cifrado en S3
+
+---
+
+## ¿Qué es Amazon S3?
+
+**Amazon Simple Storage Service (S3)** es un servicio de almacenamiento de objetos que ofrece escalabilidad, disponibilidad de datos, seguridad y rendimiento líderes en la industria. En términos simples, S3 te permite almacenar y recuperar cualquier cantidad de datos, en cualquier momento y desde cualquier lugar en la web.
+
+### Almacenamiento de Objetos vs. Almacenamiento de Bloques
+
+A diferencia del almacenamiento de bloques (como los discos duros o volúmenes EBS), el almacenamiento de objetos guarda los datos como unidades completas llamadas **objetos**. Cada objeto incluye los datos en sí, metadatos descriptivos y un identificador único.
+
+| Característica | Almacenamiento de Objetos (S3) | Almacenamiento de Bloques (EBS) |
+|---|---|---|
+| **Unidad** | Objeto completo | Bloques de tamaño fijo |
+| **Acceso** | HTTP/HTTPS (API REST) | Montado como disco en una instancia |
+| **Modificación** | Se reemplaza el objeto completo | Se modifican bloques individuales |
+| **Escalabilidad** | Prácticamente ilimitada | Limitada al tamaño del volumen |
+| **Ideal para** | Archivos, backups, contenido estático | Sistemas operativos, bases de datos |
+
+### ¿Por qué usar S3?
+
+- **Durabilidad**: 99.999999999% (11 nueves) de durabilidad. Tus datos están extremadamente protegidos contra pérdida.
+- **Disponibilidad**: 99.99% de disponibilidad para la clase Standard.
+- **Escalabilidad ilimitada**: No hay límite en la cantidad de datos que puedes almacenar.
+- **Pago por uso**: Solo pagas por el almacenamiento que utilizas y las solicitudes que realizas.
+- **Seguridad**: Cifrado, políticas de acceso y auditoría integrados.
+- **Versatilidad**: Desde backups hasta hosting de sitios web estáticos, data lakes y distribución de contenido.
+
+### Casos de Uso Comunes
+
+- **Backup y recuperación ante desastres**: Almacenar copias de seguridad de bases de datos y archivos críticos.
+- **Data lakes y análisis**: Centralizar datos para análisis con servicios como Athena, Redshift o EMR.
+- **Hosting de contenido estático**: Servir sitios web, imágenes, videos y archivos CSS/JS.
+- **Distribución de software**: Almacenar y distribuir paquetes, actualizaciones y artefactos de build.
+- **Archivado a largo plazo**: Guardar datos que se acceden raramente a bajo costo con Glacier.
+- **Origen para CDN**: Usar S3 como origen para Amazon CloudFront para distribución global.
+
+---
+
+## Buckets
+
+Un **bucket** es el contenedor fundamental en S3 donde se almacenan los objetos. Puedes pensar en un bucket como una carpeta de nivel superior que agrupa tus datos.
+
+### Reglas de Nomenclatura de Buckets
+
+Los nombres de bucket deben cumplir reglas estrictas porque son **globalmente únicos** en todo AWS:
+
+- Deben tener entre 3 y 63 caracteres.
+- Solo pueden contener letras minúsculas, números, puntos (.) y guiones (-).
+- Deben comenzar y terminar con una letra o número.
+- No pueden tener el formato de una dirección IP (por ejemplo, 192.168.1.1).
+- Deben ser únicos en todo el mundo (ningún otro usuario de AWS puede tener el mismo nombre).
+
+### Ejemplos de Nombres Válidos
+
+- `mi-empresa-backups-2024`
+- `datos-aplicacion-produccion`
+- `sitio-web-estatico.ejemplo.com`
+
+### Propiedades de un Bucket
+
+| Propiedad | Descripción |
+|---|---|
+| **Región** | El bucket se crea en una región específica de AWS. Los datos no salen de esa región a menos que lo configures explícitamente. |
+| **Versionado** | Permite mantener múltiples versiones de un objeto. |
+| **Cifrado** | Cifrado automático de objetos almacenados. |
+| **Logging** | Registro de todas las solicitudes de acceso al bucket. |
+| **Tags** | Etiquetas para organización y control de costos. |
+
+:::tip Consejo
+Elige la región más cercana a tus usuarios para minimizar la latencia. Si tus usuarios están en Latinoamérica, considera regiones como `us-east-1` (Virginia) o `sa-east-1` (São Paulo).
+:::
+
+---
+
+## Objetos
+
+Un **objeto** es la unidad fundamental de datos almacenada en S3. Cada objeto se compone de:
+
+### Componentes de un Objeto
+
+- **Clave (Key)**: El nombre único del objeto dentro del bucket. Funciona como la ruta del archivo (por ejemplo, `fotos/vacaciones/playa.jpg`).
+- **Valor (Value)**: Los datos en sí (el contenido del archivo). Puede ser cualquier tipo de dato.
+- **Metadatos**: Información adicional sobre el objeto (tipo de contenido, fecha de creación, metadatos personalizados).
+- **ID de versión**: Identificador único de la versión del objeto (si el versionado está habilitado).
+
+### Claves y Prefijos
+
+Aunque S3 no tiene una estructura de carpetas real, puedes simular una jerarquía usando prefijos con el delimitador `/`:
+
+```
+mi-bucket/
+├── documentos/
+│   ├── informe-2024.pdf
+│   └── presentacion.pptx
+├── imagenes/
+│   ├── logo.png
+│   └── banner.jpg
+└── index.html
+```
+
+En este ejemplo, `documentos/informe-2024.pdf` es la **clave** completa del objeto. `documentos/` es el **prefijo**.
+
+### Límites de Tamaño
+
+| Límite | Valor |
+|---|---|
+| **Tamaño máximo de un objeto** | 5 TB (terabytes) |
+| **Carga en una sola operación PUT** | 5 GB máximo |
+| **Multipart upload recomendado** | Para objetos mayores a 100 MB |
+| **Número de objetos por bucket** | Ilimitado |
+| **Longitud máxima de la clave** | 1,024 bytes |
+
+### Multipart Upload
+
+Para archivos grandes (más de 100 MB), AWS recomienda usar **Multipart Upload**:
+
+- Divide el archivo en partes más pequeñas y las sube en paralelo.
+- Si una parte falla, solo se reintenta esa parte (no todo el archivo).
+- Mejora el rendimiento al aprovechar el ancho de banda disponible.
+- Es obligatorio para objetos mayores a 5 GB.
+
+---
+
+## Clases de Almacenamiento
+
+S3 ofrece diferentes **clases de almacenamiento** diseñadas para distintos patrones de acceso y requisitos de costo. Elegir la clase correcta puede reducir significativamente tus costos.
+
+### Comparación de Clases de Almacenamiento
+
+| Clase | Disponibilidad | Durabilidad | Caso de Uso | Costo Relativo |
+|---|---|---|---|---|
+| **S3 Standard** | 99.99% | 11 nueves | Datos de acceso frecuente | $$$ |
+| **S3 Intelligent-Tiering** | 99.9% | 11 nueves | Patrones de acceso impredecibles | $$-$$$ (automático) |
+| **S3 Standard-IA** | 99.9% | 11 nueves | Datos de acceso infrecuente pero que necesitan acceso rápido | $$ |
+| **S3 One Zone-IA** | 99.5% | 11 nueves* | Datos recreables, acceso infrecuente | $ |
+| **S3 Glacier Instant Retrieval** | 99.9% | 11 nueves | Archivos con acceso trimestral | $ |
+| **S3 Glacier Flexible Retrieval** | 99.99% | 11 nueves | Archivos con recuperación en minutos a horas | ¢ |
+| **S3 Glacier Deep Archive** | 99.99% | 11 nueves | Archivado a largo plazo (7-10 años) | ¢ (más barato) |
+
+*One Zone-IA almacena datos en una sola zona de disponibilidad, por lo que se pierden si esa zona falla.
+
+### S3 Standard
+
+- Clase por defecto para datos de acceso frecuente.
+- Alta disponibilidad y baja latencia.
+- Ideal para sitios web, aplicaciones móviles y distribución de contenido.
+
+### S3 Intelligent-Tiering
+
+- Mueve automáticamente los objetos entre niveles de acceso según los patrones de uso.
+- Sin cargos por recuperación ni penalización por acceso.
+- Ideal cuando no conoces el patrón de acceso de tus datos.
+- Tiene un pequeño costo mensual de monitoreo por objeto.
+
+### S3 Standard-IA (Infrequent Access)
+
+- Para datos que se acceden con menos frecuencia pero requieren acceso rápido cuando se necesitan.
+- Menor costo de almacenamiento que Standard, pero con cargo por recuperación.
+- Ideal para backups, datos de recuperación ante desastres.
+
+### S3 One Zone-IA
+
+- Similar a Standard-IA pero almacena datos en una sola zona de disponibilidad.
+- 20% más barato que Standard-IA.
+- Ideal para copias secundarias de backups o datos que se pueden recrear fácilmente.
+
+### S3 Glacier Instant Retrieval
+
+- Para datos archivados que se acceden una vez al trimestre.
+- Acceso en milisegundos (igual que Standard).
+- Hasta 68% más barato que Standard-IA.
+
+### S3 Glacier Flexible Retrieval
+
+- Para archivos donde puedes esperar minutos u horas para la recuperación.
+- Tres opciones de recuperación: Expedited (1-5 min), Standard (3-5 horas), Bulk (5-12 horas).
+- Ideal para archivos de cumplimiento normativo.
+
+### S3 Glacier Deep Archive
+
+- La clase más económica de S3.
+- Tiempo de recuperación: Standard (12 horas), Bulk (48 horas).
+- Ideal para datos que se acceden una o dos veces al año.
+- Retención a largo plazo (7-10 años) para cumplimiento regulatorio.
+
+:::tip Consejo
+Comienza con S3 Standard para datos nuevos. Luego usa políticas de ciclo de vida para mover automáticamente los datos a clases más económicas según su antigüedad y patrón de acceso.
+:::
+
+---
+
+## Versionado
+
+El **versionado** de S3 permite mantener múltiples variantes de un objeto en el mismo bucket. Es una herramienta fundamental para proteger tus datos contra eliminaciones accidentales y sobrescrituras no deseadas.
+
+### ¿Cómo Funciona?
+
+- Cuando el versionado está habilitado, cada vez que subes un objeto con la misma clave, S3 crea una nueva versión en lugar de sobrescribir la anterior.
+- Cada versión tiene un **ID de versión** único.
+- Puedes recuperar, restaurar o eliminar permanentemente versiones específicas.
+
+### Estados del Versionado
+
+| Estado | Descripción |
+|---|---|
+| **No habilitado** | Estado por defecto. No se guardan versiones anteriores. |
+| **Habilitado** | Se guardan todas las versiones de cada objeto. |
+| **Suspendido** | Se detiene la creación de nuevas versiones, pero las existentes se conservan. |
+
+### Eliminación con Versionado
+
+Cuando eliminas un objeto en un bucket con versionado habilitado:
+
+1. S3 **no elimina** el objeto realmente.
+2. En su lugar, agrega un **marcador de eliminación** (delete marker).
+3. El objeto parece eliminado, pero las versiones anteriores siguen existiendo.
+4. Puedes restaurar el objeto eliminando el marcador de eliminación.
+
+### Beneficios del Versionado
+
+- **Protección contra eliminación accidental**: Puedes recuperar objetos eliminados.
+- **Protección contra sobrescritura**: Puedes volver a versiones anteriores.
+- **Auditoría**: Mantiene un historial completo de cambios.
+- **Requisito para replicación**: La replicación entre regiones requiere versionado habilitado.
+
+:::warning Importante
+El versionado aumenta los costos de almacenamiento porque se conservan todas las versiones. Combínalo con políticas de ciclo de vida para eliminar versiones antiguas automáticamente.
+:::
+
+---
+
+## Políticas de Ciclo de Vida
+
+Las **políticas de ciclo de vida** permiten automatizar la transición de objetos entre clases de almacenamiento y la eliminación de objetos antiguos. Son esenciales para optimizar costos.
+
+### Tipos de Acciones
+
+| Acción | Descripción |
+|---|---|
+| **Transición** | Mover objetos a una clase de almacenamiento más económica después de un período definido. |
+| **Expiración** | Eliminar objetos automáticamente después de un período definido. |
+
+### Ejemplo de Política de Ciclo de Vida
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "MoverAGlacier",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "logs/" },
+      "Transitions": [
+        {
+          "Days": 30,
+          "StorageClass": "STANDARD_IA"
+        },
+        {
+          "Days": 90,
+          "StorageClass": "GLACIER"
+        }
+      ],
+      "Expiration": {
+        "Days": 365
+      }
+    }
+  ]
+}
+```
+
+Esta política hace lo siguiente para objetos con prefijo `logs/`:
+1. Después de **30 días** → Mover a Standard-IA.
+2. Después de **90 días** → Mover a Glacier.
+3. Después de **365 días** → Eliminar permanentemente.
+
+### Reglas para Versiones Anteriores
+
+También puedes crear reglas específicas para versiones no actuales:
+
+- Mover versiones anteriores a Glacier después de 30 días.
+- Eliminar versiones anteriores después de 90 días.
+- Limitar el número de versiones no actuales que se conservan.
+
+---
+
+## Políticas de Bucket y ACLs
+
+S3 ofrece varios mecanismos para controlar quién puede acceder a tus datos y qué acciones pueden realizar.
+
+### Políticas de Bucket (Bucket Policies)
+
+Las políticas de bucket son documentos JSON que definen permisos a nivel de bucket. Son el método recomendado para gestionar el acceso.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AccesoPublicoLectura",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::mi-sitio-web/*"
+    }
+  ]
+}
+```
+
+### Elementos de una Política
+
+| Elemento | Descripción | Ejemplo |
+|---|---|---|
+| **Effect** | Permitir o denegar | `Allow`, `Deny` |
+| **Principal** | Quién tiene el permiso | `*` (todos), ARN de usuario/rol |
+| **Action** | Qué acciones se permiten | `s3:GetObject`, `s3:PutObject` |
+| **Resource** | A qué recursos aplica | `arn:aws:s3:::mi-bucket/*` |
+| **Condition** | Condiciones opcionales | Restricción por IP, protocolo HTTPS |
+
+### ACLs (Access Control Lists)
+
+Las ACLs son un mecanismo más antiguo y menos flexible que las políticas de bucket:
+
+- Controlan acceso a nivel de bucket u objeto individual.
+- AWS recomienda usar políticas de bucket en lugar de ACLs para nuevos casos de uso.
+- Por defecto, los nuevos buckets tienen las ACLs deshabilitadas (Object Ownership = Bucket owner enforced).
+
+### Block Public Access
+
+S3 incluye una configuración de **Block Public Access** a nivel de cuenta y bucket que actúa como una capa adicional de seguridad:
+
+- Bloquea ACLs públicas nuevas y existentes.
+- Bloquea políticas de bucket que otorguen acceso público.
+- Se recomienda mantenerlo habilitado a menos que necesites acceso público explícitamente (como para un sitio web estático).
+
+---
+
+## Hosting de Sitios Web Estáticos
+
+S3 puede servir contenido web estático (HTML, CSS, JavaScript, imágenes) directamente desde un bucket, sin necesidad de un servidor web.
+
+### Configuración Básica
+
+1. **Crear un bucket** con el nombre de tu dominio (por ejemplo, `www.mi-sitio.com`).
+2. **Habilitar el hosting de sitio web estático** en las propiedades del bucket.
+3. **Especificar el documento de índice** (por ejemplo, `index.html`).
+4. **Especificar el documento de error** (por ejemplo, `error.html`).
+5. **Configurar la política de bucket** para permitir acceso público de lectura.
+6. **Desactivar Block Public Access** para el bucket.
+
+### URL del Sitio Web
+
+Una vez configurado, tu sitio estará disponible en una URL con el formato:
+
+```
+http://nombre-bucket.s3-website-region.amazonaws.com
+```
+
+Por ejemplo: `http://mi-sitio-web.s3-website-us-east-1.amazonaws.com`
+
+### Limitaciones
+
+- Solo contenido estático (no se puede ejecutar código del lado del servidor).
+- Solo HTTP (para HTTPS necesitas CloudFront como CDN delante del bucket).
+- No soporta enrutamiento del lado del cliente directamente (SPAs necesitan configuración adicional).
+
+:::tip Consejo
+Para sitios web en producción, combina S3 con **Amazon CloudFront** para obtener HTTPS, caché global, mejor rendimiento y un nombre de dominio personalizado.
+:::
+
+---
+
+## Cifrado en S3
+
+S3 ofrece varias opciones de cifrado para proteger tus datos en reposo (at rest). Desde enero de 2023, todos los objetos nuevos se cifran automáticamente con SSE-S3.
+
+### Tipos de Cifrado del Lado del Servidor (SSE)
+
+| Tipo | Gestión de Claves | Caso de Uso |
+|---|---|---|
+| **SSE-S3** | AWS gestiona las claves completamente | Cifrado por defecto, sin configuración adicional |
+| **SSE-KMS** | AWS KMS gestiona las claves | Control granular, auditoría de uso de claves |
+| **SSE-C** | El cliente proporciona las claves | Control total sobre las claves de cifrado |
+
+### SSE-S3 (Server-Side Encryption con claves de S3)
+
+- Cifrado AES-256 gestionado completamente por AWS.
+- Se aplica automáticamente a todos los objetos nuevos (desde enero 2023).
+- No requiere configuración adicional.
+- No tiene costo adicional.
+
+### SSE-KMS (Server-Side Encryption con AWS KMS)
+
+- Usa claves gestionadas por AWS Key Management Service.
+- Permite crear y gestionar tus propias claves (CMK - Customer Master Keys).
+- Proporciona auditoría: cada uso de la clave queda registrado en CloudTrail.
+- Permite control de acceso granular a las claves.
+- Tiene un costo adicional por las llamadas a la API de KMS.
+
+### SSE-C (Server-Side Encryption con claves del cliente)
+
+- Tú proporcionas la clave de cifrado en cada solicitud.
+- AWS usa tu clave para cifrar/descifrar pero no la almacena.
+- Debes gestionar y proteger tus propias claves.
+- Solo funciona con HTTPS (obligatorio).
+- Si pierdes la clave, pierdes acceso a los datos.
+
+### Cifrado del Lado del Cliente
+
+Además del cifrado del lado del servidor, puedes cifrar los datos **antes** de subirlos a S3:
+
+- Tú cifras los datos localmente con tus propias herramientas.
+- Subes los datos ya cifrados a S3.
+- Tienes control total sobre el proceso de cifrado.
+- AWS nunca ve los datos sin cifrar.
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Amazon S3 - Almacenamiento de Objetos en la Nube" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre S3:
+
+<Quiz questions={quizQuestions} title="Quiz: S3 - Almacenamiento de Objetos en la Nube" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es Amazon S3? - Documentación oficial](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Welcome.html)
+- [Creación de buckets en S3](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/creating-bucket.html)
+- [Clases de almacenamiento de S3](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/storage-class-intro.html)
+- [Versionado de objetos en S3](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Versioning.html)
+- [Políticas de ciclo de vida](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)
+- [Políticas de bucket de S3](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/bucket-policies.html)
+- [Hosting de sitios web estáticos en S3](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/WebsiteHosting.html)
+- [Cifrado del lado del servidor en S3](https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/serv-side-encryption.html)
+- [Capa gratuita de AWS - S3](https://aws.amazon.com/es/free/)

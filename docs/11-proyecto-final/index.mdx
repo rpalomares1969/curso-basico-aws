@@ -1,0 +1,523 @@
+---
+sidebar_position: 1
+title: "Proyecto Final: Aplicación Web con Backend Serverless"
+description: "Proyecto integrador que combina VPC, EC2, S3, DynamoDB, Lambda, IAM, CloudWatch y buenas prácticas de seguridad para desplegar una aplicación web completa en AWS"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Proyecto Final: Aplicación Web con Backend Serverless
+
+## Descripción del Proyecto
+
+En este proyecto final integrarás los conocimientos adquiridos en los módulos 1 al 10 para desplegar una **aplicación web estática con un backend serverless y base de datos** en AWS. La aplicación es un "Libro de Visitas" (Guestbook) donde los usuarios pueden dejar mensajes que se almacenan en DynamoDB y se procesan mediante Lambda.
+
+### Qué construirás
+
+- Un **sitio web estático** alojado en S3 (HTML/CSS/JS)
+- Una **API serverless** con API Gateway + Lambda que gestiona los mensajes
+- Una **base de datos DynamoDB** para almacenar los mensajes
+- Una **VPC personalizada** con subnets públicas y privadas
+- Una **instancia EC2** como servidor de administración dentro de la VPC
+- **Roles y políticas IAM** con privilegios mínimos
+- **Monitoreo con CloudWatch** incluyendo alarmas y métricas personalizadas
+- **Cifrado y seguridad** aplicando las mejores prácticas
+
+---
+
+## Arquitectura del Proyecto
+
+```
+                        INTERNET
+                           |
+              +------------+------------+
+              |                         |
+              v                         v
+    +------------------+     +--------------------+
+    |   Amazon S3      |     |   API Gateway      |
+    | (Sitio Estatico) |     |   (REST API)       |
+    | - index.html     |     | POST /mensajes     |
+    | - style.css      |     | GET  /mensajes     |
+    | - app.js         |     +--------+-----------+
+    +------------------+              |
+                                      v
+                          +-----------+-----------+
+                          |   AWS Lambda          |
+                          |  (Funcion Node.js)    |
+                          |  - Crear mensaje      |
+                          |  - Listar mensajes    |
+                          +-----------+-----------+
+                                      |
+                                      v
+                          +-----------+-----------+
+                          |  Amazon DynamoDB      |
+                          |  (Tabla: Mensajes)    |
+                          |  - id (PK)           |
+                          |  - nombre            |
+                          |  - mensaje           |
+                          |  - fecha             |
+                          +----------------------+
+
+    +-----------------------------------------------------+
+    |                 VPC (10.0.0.0/16)                    |
+    |  +------------------+   +------------------------+  |
+    |  | Subnet Publica   |   | Subnet Privada         |  |
+    |  | 10.0.1.0/24      |   | 10.0.2.0/24            |  |
+    |  | +-------------+  |   | (Reservada para futuras|  |
+    |  | | EC2 (Admin) |  |   |  expansiones)          |  |
+    |  | +-------------+  |   +------------------------+  |
+    |  +------------------+                               |
+    +-----------------------------------------------------+
+
+    +-----------------------------------------------------+
+    | CloudWatch: Alarmas, Logs de Lambda, Metricas API GW|
+    +-----------------------------------------------------+
+```
+
+---
+
+## Servicios AWS Utilizados
+
+| Servicio | Propósito | Módulo Relacionado |
+|----------|-----------|-------------------|
+| VPC | Red privada con subnets públicas y privadas | Módulo 5 |
+| EC2 | Servidor de administración en subnet pública | Módulo 3 |
+| S3 | Hosting del sitio web estático | Módulo 4 |
+| DynamoDB | Base de datos NoSQL para mensajes | Módulo 6 |
+| Lambda | Lógica de backend serverless | Módulo 7 |
+| API Gateway | Endpoint REST para la API | Módulo 7 |
+| IAM | Roles y políticas de acceso | Módulo 2 |
+| CloudWatch | Monitoreo, logs y alarmas | Módulo 8 |
+| KMS/Cifrado | Cifrado de datos en reposo | Módulo 9 |
+
+---
+
+## Requisitos Previos
+
+Antes de comenzar, asegúrate de tener:
+
+- Una cuenta de AWS con acceso a la consola y CLI configurado
+- AWS CLI instalado y configurado (`aws configure`)
+- Haber completado los módulos 1 al 10 del curso
+- Un editor de texto para crear los archivos del proyecto
+- Conocimientos básicos de HTML, CSS y JavaScript
+
+---
+
+## Implementación Paso a Paso
+
+### Fase 1: Configurar la Red (VPC)
+
+En esta fase crearemos la infraestructura de red base para nuestro proyecto.
+
+<ExerciseBlock
+  title="Fase 1: Crear VPC con Subnets"
+  objective="Crear una VPC personalizada con una subnet pública y una privada, un Internet Gateway y las tablas de rutas necesarias."
+  steps={[
+    {
+      instruction: "Crea una VPC con el rango CIDR 10.0.0.0/16.",
+      code: "aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications \"ResourceType=vpc,Tags=[{Key=Name,Value=guestbook-vpc}]\" --query 'Vpc.VpcId' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el VpcId (por ejemplo, vpc-0abc123...). Guarda este valor como VPC_ID."
+    },
+    {
+      instruction: "Crea una subnet pública en la zona us-east-1a.",
+      code: "aws ec2 create-subnet --vpc-id VPC_ID --cidr-block 10.0.1.0/24 --availability-zone us-east-1a --tag-specifications \"ResourceType=subnet,Tags=[{Key=Name,Value=guestbook-subnet-publica}]\" --query 'Subnet.SubnetId' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el SubnetId de la subnet pública. Guárdalo como SUBNET_PUBLICA_ID."
+    },
+    {
+      instruction: "Crea una subnet privada en la zona us-east-1b.",
+      code: "aws ec2 create-subnet --vpc-id VPC_ID --cidr-block 10.0.2.0/24 --availability-zone us-east-1b --tag-specifications \"ResourceType=subnet,Tags=[{Key=Name,Value=guestbook-subnet-privada}]\" --query 'Subnet.SubnetId' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el SubnetId de la subnet privada. Guárdalo como SUBNET_PRIVADA_ID."
+    },
+    {
+      instruction: "Crea un Internet Gateway y adjúntalo a la VPC.",
+      code: "aws ec2 create-internet-gateway --tag-specifications \"ResourceType=internet-gateway,Tags=[{Key=Name,Value=guestbook-igw}]\" --query 'InternetGateway.InternetGatewayId' --output text\n\n# Adjuntar el IGW a la VPC (reemplaza IGW_ID y VPC_ID)\naws ec2 attach-internet-gateway --internet-gateway-id IGW_ID --vpc-id VPC_ID",
+      language: "bash",
+      expectedOutcome: "El Internet Gateway se crea y se adjunta a la VPC correctamente."
+    },
+    {
+      instruction: "Crea una tabla de rutas pública y agrega la ruta a Internet.",
+      code: "# Crear tabla de rutas\naws ec2 create-route-table --vpc-id VPC_ID --tag-specifications \"ResourceType=route-table,Tags=[{Key=Name,Value=guestbook-rt-publica}]\" --query 'RouteTable.RouteTableId' --output text\n\n# Agregar ruta a Internet (reemplaza RT_ID e IGW_ID)\naws ec2 create-route --route-table-id RT_ID --destination-cidr-block 0.0.0.0/0 --gateway-id IGW_ID\n\n# Asociar la tabla de rutas con la subnet pública\naws ec2 associate-route-table --route-table-id RT_ID --subnet-id SUBNET_PUBLICA_ID",
+      language: "bash",
+      expectedOutcome: "La tabla de rutas se crea, se agrega la ruta 0.0.0.0/0 al IGW y se asocia con la subnet pública."
+    },
+    {
+      instruction: "Habilita la asignación automática de IPs públicas en la subnet pública.",
+      code: "aws ec2 modify-subnet-attribute --subnet-id SUBNET_PUBLICA_ID --map-public-ip-on-launch",
+      language: "bash",
+      expectedOutcome: "Las instancias lanzadas en esta subnet recibirán automáticamente una IP pública."
+    }
+  ]}
+/>
+
+### Fase 2: Lanzar Instancia EC2 de Administración
+
+<ExerciseBlock
+  title="Fase 2: Lanzar Instancia EC2"
+  objective="Lanzar una instancia EC2 en la subnet pública como servidor de administración con un Security Group restrictivo."
+  steps={[
+    {
+      instruction: "Crea un Security Group que permita solo SSH desde tu IP.",
+      code: "# Crear Security Group\naws ec2 create-security-group --group-name guestbook-sg-admin --description \"SG para servidor admin del Guestbook\" --vpc-id VPC_ID --query 'GroupId' --output text\n\n# Obtener tu IP pública\nMI_IP=$(curl -s https://checkip.amazonaws.com)\n\n# Permitir SSH solo desde tu IP\naws ec2 authorize-security-group-ingress --group-id SG_ID --protocol tcp --port 22 --cidr ${MI_IP}/32",
+      language: "bash",
+      expectedOutcome: "Se crea el Security Group y se agrega la regla de ingreso para SSH. Guarda el SG_ID."
+    },
+    {
+      instruction: "Crea un key pair para conectarte a la instancia.",
+      code: "aws ec2 create-key-pair --key-name guestbook-key --query 'KeyMaterial' --output text > guestbook-key.pem\nchmod 400 guestbook-key.pem",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo guestbook-key.pem con la clave privada. No pierdas este archivo."
+    },
+    {
+      instruction: "Lanza una instancia EC2 Amazon Linux 2023 (tipo t2.micro, capa gratuita).",
+      code: "aws ec2 run-instances \\\n  --image-id ami-0c02fb55956c7d316 \\\n  --instance-type t2.micro \\\n  --key-name guestbook-key \\\n  --security-group-ids SG_ID \\\n  --subnet-id SUBNET_PUBLICA_ID \\\n  --tag-specifications \"ResourceType=instance,Tags=[{Key=Name,Value=guestbook-admin}]\" \\\n  --query 'Instances[0].InstanceId' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el InstanceId. La instancia tardará unos segundos en estar disponible."
+    },
+    {
+      instruction: "Espera a que la instancia esté corriendo y obtén su IP pública.",
+      code: "aws ec2 wait instance-running --instance-ids INSTANCE_ID\naws ec2 describe-instances --instance-ids INSTANCE_ID --query 'Reservations[0].Instances[0].PublicIpAddress' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra la IP pública de la instancia. Puedes conectarte con: ssh -i guestbook-key.pem ec2-user@IP_PUBLICA"
+    }
+  ]}
+/>
+
+### Fase 3: Crear la Tabla DynamoDB
+
+<ExerciseBlock
+  title="Fase 3: Crear Tabla DynamoDB"
+  objective="Crear una tabla DynamoDB para almacenar los mensajes del Guestbook con cifrado en reposo habilitado."
+  steps={[
+    {
+      instruction: "Crea la tabla DynamoDB con una clave de partición 'id' de tipo String.",
+      code: "aws dynamodb create-table \\\n  --table-name GuestbookMensajes \\\n  --attribute-definitions AttributeName=id,AttributeType=S \\\n  --key-schema AttributeName=id,KeyType=HASH \\\n  --billing-mode PAY_PER_REQUEST \\\n  --sse-specification Enabled=true \\\n  --tags Key=Project,Value=Guestbook",
+      language: "bash",
+      expectedOutcome: "La tabla se crea con estado CREATING. El cifrado SSE está habilitado por defecto con clave administrada por AWS."
+    },
+    {
+      instruction: "Espera a que la tabla esté activa.",
+      code: "aws dynamodb wait table-exists --table-name GuestbookMensajes\naws dynamodb describe-table --table-name GuestbookMensajes --query 'Table.TableStatus' --output text",
+      language: "bash",
+      expectedOutcome: "El estado debe mostrar ACTIVE."
+    },
+    {
+      instruction: "Inserta un mensaje de prueba para verificar que la tabla funciona.",
+      code: "aws dynamodb put-item --table-name GuestbookMensajes --item '{\"id\": {\"S\": \"test-001\"}, \"nombre\": {\"S\": \"Admin\"}, \"mensaje\": {\"S\": \"Mensaje de prueba\"}, \"fecha\": {\"S\": \"2024-01-01T00:00:00Z\"}}'",
+      language: "bash",
+      expectedOutcome: "El comando se ejecuta sin errores. El item se almacena en la tabla."
+    },
+    {
+      instruction: "Verifica que el mensaje se guardó correctamente.",
+      code: "aws dynamodb scan --table-name GuestbookMensajes --query 'Items[*].[id.S,nombre.S,mensaje.S]' --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra una tabla con el mensaje de prueba insertado."
+    }
+  ]}
+/>
+
+### Fase 4: Crear el Rol IAM para Lambda
+
+<ExerciseBlock
+  title="Fase 4: Crear Rol IAM para Lambda"
+  objective="Crear un rol IAM con privilegios mínimos que permita a Lambda escribir logs en CloudWatch y acceder a la tabla DynamoDB."
+  steps={[
+    {
+      instruction: "Crea el archivo de política de confianza (trust policy) para Lambda.",
+      code: "cat > trust-policy.json << 'EOF'\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"lambda.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}\nEOF",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo trust-policy.json en el directorio actual."
+    },
+    {
+      instruction: "Crea el rol IAM para Lambda.",
+      code: "aws iam create-role \\\n  --role-name lambda-guestbook-role \\\n  --assume-role-policy-document file://trust-policy.json \\\n  --tags Key=Project,Value=Guestbook \\\n  --query 'Role.Arn' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el ARN del rol (arn:aws:iam::CUENTA:role/lambda-guestbook-role). Guárdalo como ROLE_ARN."
+    },
+    {
+      instruction: "Crea una política con permisos mínimos para DynamoDB y CloudWatch Logs.",
+      code: "cat > lambda-policy.json << 'EOF'\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"dynamodb:PutItem\",\n        \"dynamodb:Scan\"\n      ],\n      \"Resource\": \"arn:aws:dynamodb:us-east-1:*:table/GuestbookMensajes\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"logs:CreateLogGroup\",\n        \"logs:CreateLogStream\",\n        \"logs:PutLogEvents\"\n      ],\n      \"Resource\": \"arn:aws:logs:us-east-1:*:*\"\n    }\n  ]\n}\nEOF\n\naws iam create-policy \\\n  --policy-name lambda-guestbook-policy \\\n  --policy-document file://lambda-policy.json \\\n  --query 'Policy.Arn' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el ARN de la política. Guárdalo como POLICY_ARN."
+    },
+    {
+      instruction: "Adjunta la política al rol.",
+      code: "aws iam attach-role-policy --role-name lambda-guestbook-role --policy-arn POLICY_ARN",
+      language: "bash",
+      expectedOutcome: "La política se adjunta al rol sin errores. Lambda ahora puede acceder a DynamoDB y escribir logs."
+    }
+  ]}
+/>
+
+### Fase 5: Crear la Función Lambda
+
+<ExerciseBlock
+  title="Fase 5: Crear la Función Lambda"
+  objective="Crear una función Lambda en Node.js que maneje las operaciones de crear y listar mensajes en DynamoDB."
+  steps={[
+    {
+      instruction: "Crea el archivo con el código de la función Lambda.",
+      code: "cat > index.mjs << 'EOF'\nimport { DynamoDBClient } from '@aws-sdk/client-dynamodb';\nimport { DynamoDBDocumentClient, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';\n\nconst client = new DynamoDBClient({});\nconst docClient = DynamoDBDocumentClient.from(client);\nconst TABLE_NAME = 'GuestbookMensajes';\n\nexport const handler = async (event) => {\n  const headers = {\n    'Content-Type': 'application/json',\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type'\n  };\n\n  try {\n    if (event.httpMethod === 'OPTIONS') {\n      return { statusCode: 200, headers, body: '' };\n    }\n\n    if (event.httpMethod === 'POST') {\n      const body = JSON.parse(event.body);\n      const item = {\n        id: Date.now().toString() + '-' + Math.random().toString(36).substr(2, 9),\n        nombre: body.nombre || 'Anonimo',\n        mensaje: body.mensaje,\n        fecha: new Date().toISOString()\n      };\n\n      await docClient.send(new PutCommand({\n        TableName: TABLE_NAME,\n        Item: item\n      }));\n\n      return { statusCode: 201, headers, body: JSON.stringify(item) };\n    }\n\n    if (event.httpMethod === 'GET') {\n      const result = await docClient.send(new ScanCommand({\n        TableName: TABLE_NAME,\n        Limit: 50\n      }));\n\n      const mensajes = result.Items.sort((a, b) =>\n        new Date(b.fecha) - new Date(a.fecha)\n      );\n\n      return { statusCode: 200, headers, body: JSON.stringify(mensajes) };\n    }\n\n    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Metodo no soportado' }) };\n  } catch (error) {\n    console.error('Error:', error);\n    return { statusCode: 500, headers, body: JSON.stringify({ error: 'Error interno del servidor' }) };\n  }\n};\nEOF",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo index.mjs con el código de la función Lambda."
+    },
+    {
+      instruction: "Empaqueta el código en un archivo ZIP.",
+      code: "zip function.zip index.mjs",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo function.zip listo para desplegar."
+    },
+    {
+      instruction: "Despliega la función Lambda. Espera 10 segundos después de crear el rol IAM para que se propague.",
+      code: "aws lambda create-function \\\n  --function-name guestbook-api \\\n  --runtime nodejs20.x \\\n  --handler index.handler \\\n  --role ROLE_ARN \\\n  --zip-file fileb://function.zip \\\n  --timeout 10 \\\n  --memory-size 128 \\\n  --tags Project=Guestbook",
+      language: "bash",
+      expectedOutcome: "La función se crea correctamente. Se muestra la configuración incluyendo el FunctionArn."
+    },
+    {
+      instruction: "Prueba la función Lambda con un evento de prueba (GET).",
+      code: "aws lambda invoke \\\n  --function-name guestbook-api \\\n  --payload '{\"httpMethod\": \"GET\", \"path\": \"/mensajes\"}' \\\n  --cli-binary-format raw-in-base64-out \\\n  response.json\n\ncat response.json",
+      language: "bash",
+      expectedOutcome: "La respuesta muestra statusCode 200 y el mensaje de prueba que insertamos anteriormente en DynamoDB."
+    }
+  ]}
+/>
+
+### Fase 6: Configurar API Gateway
+
+<ExerciseBlock
+  title="Fase 6: Configurar API Gateway"
+  objective="Crear una API REST con API Gateway que exponga los endpoints GET y POST conectados a la función Lambda."
+  steps={[
+    {
+      instruction: "Crea la API REST.",
+      code: "aws apigateway create-rest-api \\\n  --name guestbook-api \\\n  --description \"API para el Guestbook\" \\\n  --endpoint-configuration types=REGIONAL \\\n  --query 'id' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el ID de la API. Guárdalo como API_ID."
+    },
+    {
+      instruction: "Obtén el ID del recurso raíz y crea el recurso /mensajes.",
+      code: "# Obtener el ID del recurso raiz\naws apigateway get-resources --rest-api-id API_ID --query 'items[0].id' --output text\n\n# Crear recurso /mensajes (reemplaza ROOT_ID)\naws apigateway create-resource \\\n  --rest-api-id API_ID \\\n  --parent-id ROOT_ID \\\n  --path-part mensajes \\\n  --query 'id' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el RESOURCE_ID del recurso /mensajes."
+    },
+    {
+      instruction: "Configura los métodos GET, POST y OPTIONS en el recurso /mensajes.",
+      code: "# Metodo GET\naws apigateway put-method --rest-api-id API_ID --resource-id RESOURCE_ID --http-method GET --authorization-type NONE\n\naws apigateway put-integration --rest-api-id API_ID --resource-id RESOURCE_ID --http-method GET --type AWS_PROXY --integration-http-method POST --uri arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:TU_CUENTA:function:guestbook-api/invocations\n\n# Metodo POST\naws apigateway put-method --rest-api-id API_ID --resource-id RESOURCE_ID --http-method POST --authorization-type NONE\n\naws apigateway put-integration --rest-api-id API_ID --resource-id RESOURCE_ID --http-method POST --type AWS_PROXY --integration-http-method POST --uri arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:TU_CUENTA:function:guestbook-api/invocations\n\n# Metodo OPTIONS (para CORS)\naws apigateway put-method --rest-api-id API_ID --resource-id RESOURCE_ID --http-method OPTIONS --authorization-type NONE\n\naws apigateway put-integration --rest-api-id API_ID --resource-id RESOURCE_ID --http-method OPTIONS --type AWS_PROXY --integration-http-method POST --uri arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:TU_CUENTA:function:guestbook-api/invocations",
+      language: "bash",
+      expectedOutcome: "Los tres métodos se configuran con integración Lambda Proxy."
+    },
+    {
+      instruction: "Otorga permiso a API Gateway para invocar la función Lambda.",
+      code: "aws lambda add-permission \\\n  --function-name guestbook-api \\\n  --statement-id apigateway-invoke \\\n  --action lambda:InvokeFunction \\\n  --principal apigateway.amazonaws.com \\\n  --source-arn \"arn:aws:execute-api:us-east-1:TU_CUENTA:API_ID/*\"",
+      language: "bash",
+      expectedOutcome: "Se agrega el permiso correctamente."
+    },
+    {
+      instruction: "Despliega la API en un stage llamado 'prod'.",
+      code: "aws apigateway create-deployment \\\n  --rest-api-id API_ID \\\n  --stage-name prod \\\n  --description \"Despliegue inicial\"\n\necho \"Tu API esta disponible en: https://API_ID.execute-api.us-east-1.amazonaws.com/prod/mensajes\"",
+      language: "bash",
+      expectedOutcome: "La API se despliega. La URL base será https://API_ID.execute-api.us-east-1.amazonaws.com/prod/mensajes"
+    }
+  ]}
+/>
+
+### Fase 7: Crear y Desplegar el Sitio Web en S3
+
+<ExerciseBlock
+  title="Fase 7: Crear y Desplegar el Sitio Web en S3"
+  objective="Crear un sitio web estático con un formulario para enviar mensajes y desplegarlo en un bucket S3 configurado para hosting web."
+  steps={[
+    {
+      instruction: "Crea el bucket S3 para el sitio web (usa un nombre único).",
+      code: "aws s3 mb s3://guestbook-web-TU_ID\n\n# Configurar el bucket para hosting estatico\naws s3 website s3://guestbook-web-TU_ID --index-document index.html --error-document index.html",
+      language: "bash",
+      expectedOutcome: "El bucket se crea y se configura para hosting estático."
+    },
+    {
+      instruction: "Configura la política del bucket para permitir acceso público de lectura.",
+      code: "cat > bucket-policy.json << 'EOF'\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"PublicReadGetObject\",\n      \"Effect\": \"Allow\",\n      \"Principal\": \"*\",\n      \"Action\": \"s3:GetObject\",\n      \"Resource\": \"arn:aws:s3:::guestbook-web-TU_ID/*\"\n    }\n  ]\n}\nEOF\n\n# Desbloquear acceso publico\naws s3api put-public-access-block --bucket guestbook-web-TU_ID --public-access-block-configuration BlockPublicAcls=false,IgnorePublicAcls=false,BlockPublicPolicy=false,RestrictPublicBuckets=false\n\n# Aplicar la politica\naws s3api put-bucket-policy --bucket guestbook-web-TU_ID --policy file://bucket-policy.json",
+      language: "bash",
+      expectedOutcome: "El bucket ahora permite acceso público de lectura a los objetos."
+    },
+    {
+      instruction: "Crea el archivo index.html con el formulario del Guestbook. Reemplaza API_URL con la URL de tu API Gateway.",
+      code: "cat > index.html << 'EOF'\n<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>Libro de Visitas - Proyecto Final AWS</title>\n  <style>\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f5f5f5; }\n    h1 { color: #232f3e; margin-bottom: 20px; text-align: center; }\n    .form-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }\n    input, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }\n    button { background: #ff9900; color: white; border: none; padding: 12px 24px; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; }\n    button:hover { background: #ec7211; }\n    .mensaje { background: white; padding: 15px; margin: 10px 0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }\n    .mensaje .nombre { font-weight: bold; color: #232f3e; }\n    .mensaje .fecha { font-size: 12px; color: #666; }\n    .mensaje .texto { margin-top: 8px; }\n    #status { text-align: center; padding: 10px; margin: 10px 0; }\n  </style>\n</head>\n<body>\n  <h1>Libro de Visitas</h1>\n  <div class=\"form-container\">\n    <input type=\"text\" id=\"nombre\" placeholder=\"Tu nombre\" />\n    <textarea id=\"mensaje\" rows=\"3\" placeholder=\"Escribe tu mensaje...\"></textarea>\n    <button onclick=\"enviarMensaje()\">Enviar Mensaje</button>\n  </div>\n  <div id=\"status\"></div>\n  <div id=\"mensajes\"></div>\n  <script>\n    const API_URL = 'https://API_ID.execute-api.us-east-1.amazonaws.com/prod/mensajes';\n    async function cargarMensajes() {\n      try {\n        const res = await fetch(API_URL);\n        const mensajes = await res.json();\n        document.getElementById('mensajes').innerHTML = mensajes.map(m =>\n          `<div class=\"mensaje\"><span class=\"nombre\">${m.nombre}</span> <span class=\"fecha\">${new Date(m.fecha).toLocaleString('es')}</span><p class=\"texto\">${m.mensaje}</p></div>`\n        ).join('');\n      } catch (e) { console.error('Error cargando mensajes:', e); }\n    }\n    async function enviarMensaje() {\n      const nombre = document.getElementById('nombre').value;\n      const mensaje = document.getElementById('mensaje').value;\n      if (!mensaje) { alert('Escribe un mensaje'); return; }\n      try {\n        const res = await fetch(API_URL, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({nombre, mensaje}) });\n        if (res.ok) { document.getElementById('nombre').value = ''; document.getElementById('mensaje').value = ''; document.getElementById('status').textContent = 'Mensaje enviado!'; cargarMensajes(); setTimeout(() => document.getElementById('status').textContent = '', 3000); }\n      } catch (e) { document.getElementById('status').textContent = 'Error al enviar'; }\n    }\n    cargarMensajes();\n  </script>\n</body>\n</html>\nEOF",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo index.html. Recuerda reemplazar API_ID con el ID real de tu API Gateway."
+    },
+    {
+      instruction: "Sube el archivo al bucket S3.",
+      code: "aws s3 cp index.html s3://guestbook-web-TU_ID/index.html --content-type text/html",
+      language: "bash",
+      expectedOutcome: "El archivo se sube correctamente. Tu sitio está disponible en: http://guestbook-web-TU_ID.s3-website-us-east-1.amazonaws.com"
+    }
+  ]}
+/>
+
+### Fase 8: Configurar Monitoreo con CloudWatch
+
+<ExerciseBlock
+  title="Fase 8: Configurar Monitoreo con CloudWatch"
+  objective="Configurar alarmas de CloudWatch para monitorear errores en Lambda y la API, y verificar que los logs se generan correctamente."
+  steps={[
+    {
+      instruction: "Crea una alarma para errores en la función Lambda.",
+      code: "aws cloudwatch put-metric-alarm \\\n  --alarm-name guestbook-lambda-errors \\\n  --alarm-description \"Alarma cuando Lambda tiene errores\" \\\n  --metric-name Errors \\\n  --namespace AWS/Lambda \\\n  --statistic Sum \\\n  --period 300 \\\n  --threshold 1 \\\n  --comparison-operator GreaterThanOrEqualToThreshold \\\n  --evaluation-periods 1 \\\n  --dimensions Name=FunctionName,Value=guestbook-api \\\n  --treat-missing-data notBreaching",
+      language: "bash",
+      expectedOutcome: "La alarma se crea y estará en estado OK mientras no haya errores."
+    },
+    {
+      instruction: "Crea una alarma para errores 5xx en API Gateway.",
+      code: "aws cloudwatch put-metric-alarm \\\n  --alarm-name guestbook-api-5xx \\\n  --alarm-description \"Alarma cuando la API devuelve errores 5xx\" \\\n  --metric-name 5XXError \\\n  --namespace AWS/ApiGateway \\\n  --statistic Sum \\\n  --period 300 \\\n  --threshold 5 \\\n  --comparison-operator GreaterThanOrEqualToThreshold \\\n  --evaluation-periods 1 \\\n  --dimensions Name=ApiName,Value=guestbook-api \\\n  --treat-missing-data notBreaching",
+      language: "bash",
+      expectedOutcome: "La alarma se crea para detectar errores del servidor en la API."
+    },
+    {
+      instruction: "Verifica que los logs de Lambda se están generando en CloudWatch.",
+      code: "# Invoca la funcion para generar logs\naws lambda invoke --function-name guestbook-api --payload '{\"httpMethod\": \"GET\", \"path\": \"/mensajes\"}' --cli-binary-format raw-in-base64-out /dev/null\n\n# Espera unos segundos y consulta los logs\naws logs describe-log-groups --log-group-name-prefix /aws/lambda/guestbook-api --query 'logGroups[*].logGroupName' --output text",
+      language: "bash",
+      expectedOutcome: "Se muestra el log group /aws/lambda/guestbook-api, confirmando que los logs se generan."
+    },
+    {
+      instruction: "Verifica el estado de las alarmas creadas.",
+      code: "aws cloudwatch describe-alarms \\\n  --alarm-names guestbook-lambda-errors guestbook-api-5xx \\\n  --query 'MetricAlarms[*].[AlarmName,StateValue]' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Ambas alarmas deben mostrar estado OK o INSUFFICIENT_DATA (si aun no hay datos suficientes)."
+    }
+  ]}
+/>
+
+### Fase 9: Aplicar Seguridad y Cifrado
+
+<ExerciseBlock
+  title="Fase 9: Aplicar Seguridad y Cifrado"
+  objective="Verificar y reforzar la seguridad del proyecto aplicando cifrado, revisando Security Groups y validando las políticas IAM."
+  steps={[
+    {
+      instruction: "Verifica que DynamoDB tiene cifrado en reposo habilitado.",
+      code: "aws dynamodb describe-table --table-name GuestbookMensajes --query 'Table.SSEDescription' --output json",
+      language: "bash",
+      expectedOutcome: "Debe mostrar Status: ENABLED con SSEType: KMS, confirmando que los datos están cifrados."
+    },
+    {
+      instruction: "Verifica que el Security Group de EC2 solo permite SSH desde tu IP.",
+      code: "aws ec2 describe-security-groups --group-ids SG_ID --query 'SecurityGroups[0].IpPermissions[*].[IpProtocol,FromPort,ToPort,IpRanges[0].CidrIp]' --output table",
+      language: "bash",
+      expectedOutcome: "Solo debe aparecer una regla: TCP, puerto 22, con tu IP/32. No debe haber reglas con 0.0.0.0/0."
+    },
+    {
+      instruction: "Verifica que el rol IAM de Lambda tiene solo los permisos necesarios.",
+      code: "aws iam list-attached-role-policies --role-name lambda-guestbook-role --query 'AttachedPolicies[*].PolicyName' --output table",
+      language: "bash",
+      expectedOutcome: "Solo debe aparecer lambda-guestbook-policy. No debe tener políticas amplias como AdministratorAccess."
+    },
+    {
+      instruction: "Habilita el cifrado del bucket S3 con SSE-S3.",
+      code: "aws s3api put-bucket-encryption --bucket guestbook-web-TU_ID --server-side-encryption-configuration '{\"Rules\": [{\"ApplyServerSideEncryptionByDefault\": {\"SSEAlgorithm\": \"AES256\"}}]}'",
+      language: "bash",
+      expectedOutcome: "El cifrado se habilita para todos los objetos nuevos en el bucket."
+    },
+    {
+      instruction: "Realiza una prueba final completa: envía un mensaje desde el sitio web y verifica que aparece.",
+      code: "# Prueba via curl (reemplaza API_ID)\ncurl -X POST https://API_ID.execute-api.us-east-1.amazonaws.com/prod/mensajes \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"nombre\": \"Estudiante\", \"mensaje\": \"Proyecto completado!\"}'\n\n# Verifica que el mensaje se guardo\ncurl https://API_ID.execute-api.us-east-1.amazonaws.com/prod/mensajes | python3 -m json.tool",
+      language: "bash",
+      expectedOutcome: "El POST devuelve 201 con el mensaje creado. El GET devuelve la lista de mensajes incluyendo el nuevo."
+    }
+  ]}
+/>
+
+---
+
+## Entregables Esperados
+
+Al completar este proyecto, deberás tener:
+
+1. **VPC configurada** con subnet pública y privada, Internet Gateway y tablas de rutas
+2. **Instancia EC2** funcionando en la subnet pública con acceso SSH restringido
+3. **Tabla DynamoDB** creada con cifrado habilitado
+4. **Función Lambda** desplegada y funcionando correctamente
+5. **API Gateway** configurada con endpoints GET y POST operativos
+6. **Sitio web estático** accesible públicamente desde S3
+7. **Alarmas de CloudWatch** configuradas para monitorear errores
+8. **Políticas IAM** con privilegios mínimos aplicadas
+
+---
+
+## Criterios de Éxito (Autoevaluación)
+
+Usa esta lista para verificar que tu proyecto está completo:
+
+| Criterio | Verificación |
+|----------|-------------|
+| El sitio web carga correctamente en el navegador | Accede a la URL de S3 y verifica que se muestra la página |
+| Se pueden enviar mensajes desde el formulario | Completa el formulario y haz clic en enviar |
+| Los mensajes se guardan en DynamoDB | Revisa la tabla en la consola de AWS |
+| Los mensajes se muestran en la página | Recarga la página y verifica que aparecen los mensajes |
+| La instancia EC2 es accesible por SSH | Conéctate usando tu key pair |
+| CloudWatch muestra logs de Lambda | Revisa los Log Groups en CloudWatch |
+| Las alarmas están configuradas | Verifica en CloudWatch Alarms |
+| Los datos están cifrados en reposo | Verifica la configuración de cifrado en DynamoDB |
+| Los Security Groups son restrictivos | Verifica que solo los puertos necesarios están abiertos |
+| Los roles IAM tienen privilegios mínimos | Revisa las políticas adjuntas a cada rol |
+
+---
+
+## Limpieza de Recursos
+
+:::warning Importante
+Para evitar cargos inesperados, elimina todos los recursos creados cuando termines el proyecto.
+:::
+
+Ejecuta los siguientes comandos en orden para eliminar todos los recursos:
+
+```bash
+# 1. Vaciar y eliminar el bucket S3
+aws s3 rm s3://guestbook-web-TU_ID --recursive
+aws s3 rb s3://guestbook-web-TU_ID
+
+# 2. Eliminar la API Gateway
+aws apigateway delete-rest-api --rest-api-id TU_API_ID
+
+# 3. Eliminar la función Lambda
+aws lambda delete-function --function-name guestbook-api
+
+# 4. Eliminar la tabla DynamoDB
+aws dynamodb delete-table --table-name GuestbookMensajes
+
+# 5. Terminar la instancia EC2
+aws ec2 terminate-instances --instance-ids TU_INSTANCE_ID
+
+# 6. Esperar a que la instancia termine y eliminar Security Groups
+aws ec2 wait instance-terminated --instance-ids TU_INSTANCE_ID
+aws ec2 delete-security-group --group-id TU_SG_ID
+
+# 7. Eliminar componentes de VPC (en orden)
+aws ec2 detach-internet-gateway --internet-gateway-id TU_IGW_ID --vpc-id TU_VPC_ID
+aws ec2 delete-internet-gateway --internet-gateway-id TU_IGW_ID
+aws ec2 delete-subnet --subnet-id TU_SUBNET_PUBLICA_ID
+aws ec2 delete-subnet --subnet-id TU_SUBNET_PRIVADA_ID
+aws ec2 delete-route-table --route-table-id TU_RT_ID
+aws ec2 delete-vpc --vpc-id TU_VPC_ID
+
+# 8. Eliminar el rol IAM
+aws iam detach-role-policy --role-name lambda-guestbook-role --policy-arn arn:aws:iam::TU_CUENTA:policy/lambda-guestbook-policy
+aws iam delete-policy --policy-arn arn:aws:iam::TU_CUENTA:policy/lambda-guestbook-policy
+aws iam delete-role --role-name lambda-guestbook-role
+
+# 9. Eliminar alarmas de CloudWatch
+aws cloudwatch delete-alarms --alarm-names guestbook-lambda-errors guestbook-api-5xx
+```
+
+---
+
+## Recursos Adicionales
+
+- [Documentación de Amazon VPC](https://docs.aws.amazon.com/vpc/latest/userguide/)
+- [Documentación de AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/)
+- [Documentación de Amazon API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/)
+- [Documentación de Amazon DynamoDB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/)
+- [Documentación de Amazon S3 Static Hosting](https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteHosting.html)
+- [AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html)

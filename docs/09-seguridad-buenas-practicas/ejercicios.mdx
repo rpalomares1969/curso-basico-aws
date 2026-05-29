@@ -1,0 +1,245 @@
+---
+sidebar_position: 2
+title: "Ejercicios: Seguridad y Buenas Prácticas"
+description: "Ejercicios prácticos para configurar cifrado, auditoría, gestión de secretos y políticas de seguridad en AWS"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: Seguridad y Buenas Prácticas
+
+Estos ejercicios prácticos te guiarán en la configuración de servicios de seguridad de AWS. Aprenderás a crear claves de cifrado con KMS, configurar CloudTrail para auditoría, gestionar secretos de forma segura y aplicar reglas de cumplimiento con AWS Config.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear y usar una clave KMS para cifrado"
+  objective="Crear una Customer Managed Key (CMK) en AWS KMS y usarla para cifrar y descifrar datos."
+  steps={[
+    {
+      instruction: "Crea una clave simétrica de cifrado en KMS con una descripción y un alias.",
+      code: "aws kms create-key \\\n  --description \"Clave para cifrar datos de la aplicación\" \\\n  --key-usage ENCRYPT_DECRYPT \\\n  --origin AWS_KMS \\\n  --query 'KeyMetadata.KeyId' \\\n  --output text",
+      language: "bash",
+      expectedOutcome: "Se crea la clave y se muestra su KeyId (un UUID). Guárdalo para los siguientes pasos."
+    },
+    {
+      instruction: "Crea un alias para la clave para facilitar su uso. Reemplaza KEY_ID con el ID del paso anterior.",
+      code: "aws kms create-alias \\\n  --alias-name alias/mi-clave-app \\\n  --target-key-id KEY_ID",
+      language: "bash",
+      expectedOutcome: "Se crea el alias sin salida (éxito silencioso). Ahora puedes referenciar la clave como 'alias/mi-clave-app'."
+    },
+    {
+      instruction: "Cifra un texto usando la clave KMS. El resultado será el texto cifrado en base64.",
+      code: "aws kms encrypt \\\n  --key-id alias/mi-clave-app \\\n  --plaintext \"Este es un secreto importante\" \\\n  --query 'CiphertextBlob' \\\n  --output text > texto-cifrado.txt\n\necho \"Texto cifrado guardado en texto-cifrado.txt\"\ncat texto-cifrado.txt",
+      language: "bash",
+      expectedOutcome: "Se muestra el texto cifrado en formato base64. Este texto solo puede ser descifrado con la misma clave KMS."
+    },
+    {
+      instruction: "Descifra el texto usando KMS. La clave se identifica automáticamente a partir del texto cifrado.",
+      code: "aws kms decrypt \\\n  --ciphertext-blob fileb://<(base64 --decode < texto-cifrado.txt) \\\n  --query 'Plaintext' \\\n  --output text | base64 --decode",
+      language: "bash",
+      expectedOutcome: "Se muestra el texto original: 'Este es un secreto importante'. KMS identifica automáticamente qué clave usar."
+    },
+    {
+      instruction: "Habilita la rotación automática anual de la clave.",
+      code: "aws kms enable-key-rotation \\\n  --key-id alias/mi-clave-app\n\naws kms get-key-rotation-status \\\n  --key-id alias/mi-clave-app",
+      language: "bash",
+      expectedOutcome: "Se habilita la rotación y se confirma con KeyRotationEnabled: true. La clave se rotará automáticamente cada año."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Configurar CloudTrail para auditoría"
+  objective="Crear un trail de CloudTrail que registre todas las llamadas API en todas las regiones y almacene los logs en un bucket S3."
+  steps={[
+    {
+      instruction: "Crea un bucket S3 para almacenar los logs de CloudTrail. El nombre debe ser único globalmente.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_NAME=\"cloudtrail-logs-${ACCOUNT_ID}\"\n\naws s3 mb s3://$BUCKET_NAME",
+      language: "bash",
+      expectedOutcome: "Se crea el bucket S3 para almacenar los logs de auditoría."
+    },
+    {
+      instruction: "Aplica la política de bucket necesaria para que CloudTrail pueda escribir logs en el bucket.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_NAME=\"cloudtrail-logs-${ACCOUNT_ID}\"\n\naws s3api put-bucket-policy --bucket $BUCKET_NAME --policy \"{\n  \\\"Version\\\": \\\"2012-10-17\\\",\n  \\\"Statement\\\": [\n    {\n      \\\"Sid\\\": \\\"AWSCloudTrailAclCheck\\\",\n      \\\"Effect\\\": \\\"Allow\\\",\n      \\\"Principal\\\": {\\\"Service\\\": \\\"cloudtrail.amazonaws.com\\\"},\n      \\\"Action\\\": \\\"s3:GetBucketAcl\\\",\n      \\\"Resource\\\": \\\"arn:aws:s3:::$BUCKET_NAME\\\"\n    },\n    {\n      \\\"Sid\\\": \\\"AWSCloudTrailWrite\\\",\n      \\\"Effect\\\": \\\"Allow\\\",\n      \\\"Principal\\\": {\\\"Service\\\": \\\"cloudtrail.amazonaws.com\\\"},\n      \\\"Action\\\": \\\"s3:PutObject\\\",\n      \\\"Resource\\\": \\\"arn:aws:s3:::$BUCKET_NAME/AWSLogs/$ACCOUNT_ID/*\\\",\n      \\\"Condition\\\": {\\\"StringEquals\\\": {\\\"s3:x-amz-acl\\\": \\\"bucket-owner-full-control\\\"}}\n    }\n  ]\n}\"",
+      language: "bash",
+      expectedOutcome: "Se aplica la política que permite a CloudTrail escribir logs en el bucket."
+    },
+    {
+      instruction: "Crea el trail de CloudTrail habilitado en todas las regiones con validación de integridad de logs.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_NAME=\"cloudtrail-logs-${ACCOUNT_ID}\"\n\naws cloudtrail create-trail \\\n  --name mi-trail-auditoria \\\n  --s3-bucket-name $BUCKET_NAME \\\n  --is-multi-region-trail \\\n  --enable-log-file-validation \\\n  --include-global-service-events",
+      language: "bash",
+      expectedOutcome: "Se crea el trail configurado para capturar eventos en todas las regiones con validación de integridad habilitada."
+    },
+    {
+      instruction: "Inicia el registro de eventos en el trail.",
+      code: "aws cloudtrail start-logging --name mi-trail-auditoria\n\naws cloudtrail get-trail-status --name mi-trail-auditoria \\\n  --query '{Logging:IsLogging,LatestDelivery:LatestDeliveryTime}'",
+      language: "bash",
+      expectedOutcome: "Se inicia el logging y se confirma que IsLogging es true. Los eventos comenzarán a registrarse en el bucket S3."
+    },
+    {
+      instruction: "Consulta los eventos recientes registrados por CloudTrail para verificar que funciona.",
+      code: "aws cloudtrail lookup-events \\\n  --max-results 5 \\\n  --query 'Events[*].{Hora:EventTime,Evento:EventName,Usuario:Username,Servicio:EventSource}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran los últimos 5 eventos API registrados, incluyendo las acciones que acabas de realizar (crear bucket, crear trail, etc.)."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Gestionar secretos con Secrets Manager"
+  objective="Almacenar credenciales de base de datos en AWS Secrets Manager y recuperarlas de forma segura desde una aplicación."
+  steps={[
+    {
+      instruction: "Crea un secreto en Secrets Manager con credenciales de base de datos.",
+      code: "aws secretsmanager create-secret \\\n  --name mi-app/produccion/db-credentials \\\n  --description \"Credenciales de la base de datos de producción\" \\\n  --secret-string '{\"username\":\"admin\",\"password\":\"MiPassword$eguro123\",\"host\":\"mi-db.cluster-abc123.us-east-1.rds.amazonaws.com\",\"port\":5432,\"dbname\":\"miapp\"}'",
+      language: "bash",
+      expectedOutcome: "Se crea el secreto y se muestra su ARN, nombre y versionId. Las credenciales están cifradas con KMS."
+    },
+    {
+      instruction: "Recupera el secreto para usarlo en tu aplicación.",
+      code: "aws secretsmanager get-secret-value \\\n  --secret-id mi-app/produccion/db-credentials \\\n  --query 'SecretString' \\\n  --output text | python3 -m json.tool",
+      language: "bash",
+      expectedOutcome: "Se muestra el JSON con las credenciales descifradas. En una aplicación real, usarías el SDK de AWS para obtener estos valores."
+    },
+    {
+      instruction: "Actualiza el secreto con una nueva contraseña (simula una rotación manual).",
+      code: "aws secretsmanager update-secret \\\n  --secret-id mi-app/produccion/db-credentials \\\n  --secret-string '{\"username\":\"admin\",\"password\":\"NuevaPassword$egura456\",\"host\":\"mi-db.cluster-abc123.us-east-1.rds.amazonaws.com\",\"port\":5432,\"dbname\":\"miapp\"}'",
+      language: "bash",
+      expectedOutcome: "Se actualiza el secreto con la nueva contraseña. La versión anterior se mantiene accesible temporalmente."
+    },
+    {
+      instruction: "Consulta las versiones del secreto para ver el historial.",
+      code: "aws secretsmanager list-secret-version-ids \\\n  --secret-id mi-app/produccion/db-credentials \\\n  --query 'Versions[*].{VersionId:VersionId,Etapas:VersionStages,Creado:CreatedDate}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran las versiones del secreto. La versión actual tiene la etapa 'AWSCURRENT' y la anterior 'AWSPREVIOUS'."
+    },
+    {
+      instruction: "Configura una política de recurso para permitir que solo un rol específico acceda al secreto.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\n\naws secretsmanager put-resource-policy \\\n  --secret-id mi-app/produccion/db-credentials \\\n  --resource-policy \"{\n    \\\"Version\\\": \\\"2012-10-17\\\",\n    \\\"Statement\\\": [{\n      \\\"Effect\\\": \\\"Allow\\\",\n      \\\"Principal\\\": {\\\"AWS\\\": \\\"arn:aws:iam::${ACCOUNT_ID}:role/mi-app-role\\\"},\n      \\\"Action\\\": [\\\"secretsmanager:GetSecretValue\\\"],\n      \\\"Resource\\\": \\\"*\\\"\n    }]\n  }\"",
+      language: "bash",
+      expectedOutcome: "Se aplica la política que restringe el acceso al secreto solo al rol 'mi-app-role'."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 4: Configurar reglas de AWS Config"
+  objective="Habilitar AWS Config y crear reglas que verifiquen el cumplimiento de buenas prácticas de seguridad en tu cuenta."
+  steps={[
+    {
+      instruction: "Crea un bucket S3 para almacenar los snapshots de configuración de AWS Config.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nCONFIG_BUCKET=\"aws-config-${ACCOUNT_ID}\"\n\naws s3 mb s3://$CONFIG_BUCKET",
+      language: "bash",
+      expectedOutcome: "Se crea el bucket para almacenar el historial de configuración de recursos."
+    },
+    {
+      instruction: "Crea el rol IAM necesario para AWS Config (si no existe). En la práctica, AWS Config puede crear este rol automáticamente desde la consola.",
+      code: "aws iam create-role \\\n  --role-name AWSConfigRole \\\n  --assume-role-policy-document '{\n    \"Version\": \"2012-10-17\",\n    \"Statement\": [{\n      \"Effect\": \"Allow\",\n      \"Principal\": {\"Service\": \"config.amazonaws.com\"},\n      \"Action\": \"sts:AssumeRole\"\n    }]\n  }'\n\naws iam attach-role-policy \\\n  --role-name AWSConfigRole \\\n  --policy-arn arn:aws:iam::aws:policy/service-role/AWS_ConfigRole",
+      language: "bash",
+      expectedOutcome: "Se crea el rol con los permisos necesarios para que AWS Config pueda leer la configuración de tus recursos."
+    },
+    {
+      instruction: "Agrega una regla de Config que verifique que los volúmenes EBS estén cifrados.",
+      code: "aws configservice put-config-rule \\\n  --config-rule '{\n    \"ConfigRuleName\": \"ebs-volumes-cifrados\",\n    \"Description\": \"Verifica que todos los volúmenes EBS estén cifrados\",\n    \"Source\": {\n      \"Owner\": \"AWS\",\n      \"SourceIdentifier\": \"ENCRYPTED_VOLUMES\"\n    },\n    \"Scope\": {\n      \"ComplianceResourceTypes\": [\"AWS::EC2::Volume\"]\n    }\n  }'",
+      language: "bash",
+      expectedOutcome: "Se crea la regla que evaluará todos los volúmenes EBS y reportará los que no estén cifrados como 'NON_COMPLIANT'."
+    },
+    {
+      instruction: "Agrega una regla que verifique que los buckets S3 no tengan acceso público.",
+      code: "aws configservice put-config-rule \\\n  --config-rule '{\n    \"ConfigRuleName\": \"s3-sin-acceso-publico\",\n    \"Description\": \"Verifica que los buckets S3 no permitan lectura pública\",\n    \"Source\": {\n      \"Owner\": \"AWS\",\n      \"SourceIdentifier\": \"S3_BUCKET_PUBLIC_READ_PROHIBITED\"\n    },\n    \"Scope\": {\n      \"ComplianceResourceTypes\": [\"AWS::S3::Bucket\"]\n    }\n  }'",
+      language: "bash",
+      expectedOutcome: "Se crea la regla que detectará buckets S3 con acceso público de lectura."
+    },
+    {
+      instruction: "Consulta el estado de cumplimiento de las reglas configuradas.",
+      code: "aws configservice describe-compliance-by-config-rule \\\n  --query 'ComplianceByConfigRules[*].{Regla:ConfigRuleName,Estado:Compliance.ComplianceType}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra el estado de cumplimiento de cada regla (COMPLIANT, NON_COMPLIANT o INSUFFICIENT_DATA si aún no se ha evaluado)."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 5: Cifrar un bucket S3 con KMS"
+  objective="Crear un bucket S3 con cifrado por defecto usando una clave KMS personalizada y verificar que los objetos se cifran automáticamente."
+  steps={[
+    {
+      instruction: "Crea un bucket S3 y configura el cifrado por defecto con la clave KMS creada en el Ejercicio 1.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_CIFRADO=\"datos-cifrados-${ACCOUNT_ID}\"\n\naws s3 mb s3://$BUCKET_CIFRADO\n\naws s3api put-bucket-encryption \\\n  --bucket $BUCKET_CIFRADO \\\n  --server-side-encryption-configuration '{\n    \"Rules\": [{\n      \"ApplyServerSideEncryptionByDefault\": {\n        \"SSEAlgorithm\": \"aws:kms\",\n        \"KMSMasterKeyID\": \"alias/mi-clave-app\"\n      },\n      \"BucketKeyEnabled\": true\n    }]\n  }'",
+      language: "bash",
+      expectedOutcome: "Se crea el bucket con cifrado KMS por defecto. Todos los objetos subidos se cifrarán automáticamente con la clave especificada."
+    },
+    {
+      instruction: "Sube un archivo de prueba al bucket y verifica que se cifra automáticamente.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_CIFRADO=\"datos-cifrados-${ACCOUNT_ID}\"\n\necho \"Datos sensibles de ejemplo\" > datos-prueba.txt\n\naws s3 cp datos-prueba.txt s3://$BUCKET_CIFRADO/\n\naws s3api head-object \\\n  --bucket $BUCKET_CIFRADO \\\n  --key datos-prueba.txt \\\n  --query '{Cifrado:ServerSideEncryption,ClaveKMS:SSEKMSKeyId}'",
+      language: "bash",
+      expectedOutcome: "Se muestra que el objeto está cifrado con 'aws:kms' y el ARN de la clave KMS utilizada."
+    },
+    {
+      instruction: "Bloquea todo acceso público al bucket como medida de seguridad adicional.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_CIFRADO=\"datos-cifrados-${ACCOUNT_ID}\"\n\naws s3api put-public-access-block \\\n  --bucket $BUCKET_CIFRADO \\\n  --public-access-block-configuration '{\n    \"BlockPublicAcls\": true,\n    \"IgnorePublicAcls\": true,\n    \"BlockPublicPolicy\": true,\n    \"RestrictPublicBuckets\": true\n  }'",
+      language: "bash",
+      expectedOutcome: "Se bloquea todo acceso público al bucket. Ninguna política o ACL podrá hacer público el contenido."
+    },
+    {
+      instruction: "Verifica la configuración completa de seguridad del bucket.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_CIFRADO=\"datos-cifrados-${ACCOUNT_ID}\"\n\necho \"=== Cifrado ===\"\naws s3api get-bucket-encryption --bucket $BUCKET_CIFRADO \\\n  --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault'\n\necho \"=== Bloqueo de acceso público ===\"\naws s3api get-public-access-block --bucket $BUCKET_CIFRADO \\\n  --query 'PublicAccessBlockConfiguration'",
+      language: "bash",
+      expectedOutcome: "Se confirma que el bucket tiene cifrado KMS habilitado y todo acceso público bloqueado."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 6: Limpieza de recursos"
+  objective="Eliminar todos los recursos creados durante los ejercicios para evitar cargos innecesarios."
+  steps={[
+    {
+      instruction: "Elimina el secreto de Secrets Manager (con eliminación inmediata para pruebas).",
+      code: "aws secretsmanager delete-secret \\\n  --secret-id mi-app/produccion/db-credentials \\\n  --force-delete-without-recovery",
+      language: "bash",
+      expectedOutcome: "Se elimina el secreto inmediatamente (sin período de recuperación de 30 días)."
+    },
+    {
+      instruction: "Elimina las reglas de AWS Config.",
+      code: "aws configservice delete-config-rule --config-rule-name ebs-volumes-cifrados\naws configservice delete-config-rule --config-rule-name s3-sin-acceso-publico",
+      language: "bash",
+      expectedOutcome: "Se eliminan las reglas de cumplimiento."
+    },
+    {
+      instruction: "Elimina el trail de CloudTrail.",
+      code: "aws cloudtrail delete-trail --name mi-trail-auditoria",
+      language: "bash",
+      expectedOutcome: "Se elimina el trail (los logs existentes en S3 permanecen hasta que elimines el bucket)."
+    },
+    {
+      instruction: "Vacía y elimina los buckets S3 creados.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\n\naws s3 rb s3://cloudtrail-logs-${ACCOUNT_ID} --force\naws s3 rb s3://aws-config-${ACCOUNT_ID} --force\naws s3 rb s3://datos-cifrados-${ACCOUNT_ID} --force",
+      language: "bash",
+      expectedOutcome: "Se vacían y eliminan los buckets S3."
+    },
+    {
+      instruction: "Programa la eliminación de la clave KMS (mínimo 7 días de espera por seguridad).",
+      code: "aws kms schedule-key-deletion \\\n  --key-id alias/mi-clave-app \\\n  --pending-window-in-days 7\n\naws kms delete-alias --alias-name alias/mi-clave-app",
+      language: "bash",
+      expectedOutcome: "Se programa la eliminación de la clave KMS en 7 días y se elimina el alias. Durante ese período puedes cancelar la eliminación si fue un error."
+    },
+    {
+      instruction: "Elimina el rol de AWS Config.",
+      code: "aws iam detach-role-policy \\\n  --role-name AWSConfigRole \\\n  --policy-arn arn:aws:iam::aws:policy/service-role/AWS_ConfigRole\n\naws iam delete-role --role-name AWSConfigRole",
+      language: "bash",
+      expectedOutcome: "Se elimina el rol IAM de AWS Config."
+    }
+  ]}
+/>

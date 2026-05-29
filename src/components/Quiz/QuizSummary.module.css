@@ -1,0 +1,128 @@
+.summaryContainer {
+  padding: 1.5rem;
+  border: 2px solid var(--aws-border-color, #e8e8e8);
+  border-radius: 8px;
+  background: var(--ifm-background-color);
+}
+
+.scoreSection {
+  text-align: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--aws-border-color, #e8e8e8);
+}
+
+.scoreTitle {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0 0 0.5rem 0;
+  color: var(--ifm-font-color-base);
+}
+
+.scoreValue {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin: 0.5rem 0;
+  color: var(--ifm-color-primary);
+}
+
+.scoreDetail {
+  font-size: 0.95rem;
+  color: var(--ifm-color-emphasis-600);
+  margin: 0;
+}
+
+.breakdownTitle {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 1rem 0;
+  color: var(--ifm-font-color-base);
+}
+
+.resultsList {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.resultItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  border: 1px solid var(--aws-border-color, #e8e8e8);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.resultCorrect {
+  background-color: #e8f5e9;
+  border-color: #2e7d32;
+}
+
+[data-theme='dark'] .resultCorrect {
+  background-color: rgba(46, 125, 50, 0.15);
+  border-color: #66bb6a;
+}
+
+.resultIncorrect {
+  background-color: #ffebee;
+  border-color: #c62828;
+}
+
+[data-theme='dark'] .resultIncorrect {
+  background-color: rgba(198, 40, 40, 0.15);
+  border-color: #ef5350;
+}
+
+.resultIcon {
+  flex-shrink: 0;
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.resultText {
+  flex: 1;
+  color: var(--ifm-font-color-base);
+}
+
+.retryButton {
+  display: block;
+  margin: 0 auto;
+  padding: 0.6rem 1.5rem;
+  background-color: var(--aws-orange, #FF9900);
+  color: #232F3E;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.retryButton:hover {
+  background-color: #e68a00;
+}
+
+.retryButton:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .summaryContainer {
+    padding: 1rem;
+  }
+
+  .scoreValue {
+    font-size: 2rem;
+  }
+
+  .resultItem {
+    padding: 0.5rem 0.75rem;
+  }
+}

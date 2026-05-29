@@ -1,0 +1,511 @@
+---
+sidebar_position: 1
+title: "Costos y Facturación en AWS"
+description: "Aprende sobre los modelos de precios de AWS, herramientas de gestión de costos, estrategias de optimización y buenas prácticas para controlar tu gasto en la nube"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# Costos y Facturación en AWS
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Comprender los principios fundamentales de precios de AWS
+- Conocer las opciones del Free Tier de AWS
+- Usar AWS Cost Explorer para analizar gastos
+- Configurar AWS Budgets para controlar costos
+- Entender los diferentes modelos de compra (On-Demand, Reserved, Savings Plans, Spot)
+- Aplicar estrategias de optimización de costos
+- Usar la Calculadora de Precios de AWS para estimar costos
+- Implementar etiquetas (tags) para asignación de costos
+- Aprovechar la facturación consolidada con AWS Organizations
+
+---
+
+## Principios Fundamentales de Precios de AWS
+
+AWS opera bajo tres principios de precios que lo diferencian de la infraestructura tradicional:
+
+### 1. Paga por lo que usas (Pay-as-you-go)
+
+| Aspecto | Descripción |
+|---|---|
+| **Concepto** | Solo pagas por los recursos que consumes, sin contratos a largo plazo |
+| **Facturación** | Por segundo, por hora, por GB, o por solicitud según el servicio |
+| **Ventaja** | Elimina la inversión inicial (CapEx) y convierte todo en gasto operativo (OpEx) |
+| **Ejemplo** | EC2 cobra por segundo de uso, S3 por GB almacenado y solicitudes realizadas |
+
+### 2. Ahorra al reservar (Save when you reserve)
+
+| Aspecto | Descripción |
+|---|---|
+| **Concepto** | Comprométete a usar recursos por 1 o 3 años y obtén descuentos significativos |
+| **Descuento** | Hasta 72% comparado con precios On-Demand |
+| **Opciones** | Reserved Instances, Savings Plans |
+| **Ideal para** | Cargas de trabajo predecibles y estables |
+
+### 3. Paga menos al usar más (Pay less by using more)
+
+| Aspecto | Descripción |
+|---|---|
+| **Concepto** | Descuentos por volumen: cuanto más usas, menor es el precio por unidad |
+| **Ejemplo S3** | Los primeros 50 TB cuestan $0.023/GB, los siguientes 450 TB cuestan $0.022/GB |
+| **Ejemplo transferencia** | El precio por GB de transferencia de datos disminuye con el volumen |
+| **Facturación consolidada** | AWS Organizations agrega el uso de todas las cuentas para alcanzar mejores tiers |
+
+:::tip Concepto clave
+AWS no cobra por transferencia de datos **hacia** AWS (ingress). Solo cobra por transferencia de datos **desde** AWS hacia Internet (egress) o entre regiones.
+:::
+
+---
+
+## AWS Free Tier
+
+El **Free Tier** de AWS permite explorar y usar servicios sin costo. Existen tres tipos de ofertas gratuitas:
+
+### Siempre Gratis (Always Free)
+
+Estos servicios tienen un nivel gratuito permanente que no expira:
+
+| Servicio | Límite Gratuito |
+|---|---|
+| **AWS Lambda** | 1 millón de solicitudes y 400,000 GB-segundos/mes |
+| **Amazon DynamoDB** | 25 GB de almacenamiento, 25 unidades de lectura/escritura |
+| **Amazon CloudWatch** | 10 métricas personalizadas, 10 alarmas |
+| **AWS CloudTrail** | 1 trail con eventos de gestión |
+| **Amazon SNS** | 1 millón de publicaciones móviles |
+| **Amazon SQS** | 1 millón de solicitudes/mes |
+| **AWS CodeBuild** | 100 minutos de compilación/mes |
+
+### 12 Meses Gratis (Free for 12 months)
+
+Disponibles durante los primeros 12 meses desde la creación de la cuenta:
+
+| Servicio | Límite Gratuito |
+|---|---|
+| **Amazon EC2** | 750 horas/mes de instancias t2.micro o t3.micro |
+| **Amazon S3** | 5 GB de almacenamiento estándar |
+| **Amazon RDS** | 750 horas/mes de instancia db.t2.micro |
+| **Amazon CloudFront** | 1 TB de transferencia de datos |
+| **Amazon EBS** | 30 GB de almacenamiento SSD (gp2) |
+| **Elastic Load Balancing** | 750 horas/mes de Classic Load Balancer |
+| **Amazon ElastiCache** | 750 horas/mes de nodo cache.t2.micro |
+
+### Pruebas (Trials)
+
+Ofertas de prueba por tiempo limitado al activar un servicio por primera vez:
+
+| Servicio | Período de Prueba |
+|---|---|
+| **Amazon SageMaker** | 2 meses de instancia ml.t2.medium |
+| **Amazon Redshift** | 2 meses de nodo dc2.large |
+| **Amazon GuardDuty** | 30 días de detección de amenazas |
+| **Amazon Inspector** | 15 días de evaluación de vulnerabilidades |
+| **AWS Security Hub** | 30 días de gestión de seguridad |
+
+:::warning Importante
+Si superas los límites del Free Tier, se te cobrará a la tarifa estándar. Configura alertas de facturación para evitar sorpresas.
+:::
+
+---
+
+## AWS Cost Explorer
+
+**AWS Cost Explorer** es una herramienta visual que te permite analizar y entender tus costos y uso de AWS a lo largo del tiempo.
+
+### Características Principales
+
+| Característica | Descripción |
+|---|---|
+| **Visualización** | Gráficos de barras y líneas de costos por día, mes o año |
+| **Filtros** | Filtra por servicio, cuenta, región, tag, tipo de instancia |
+| **Agrupación** | Agrupa costos por servicio, cuenta vinculada, región, etc. |
+| **Pronóstico** | Predice costos futuros basándose en el uso histórico |
+| **Granularidad** | Datos diarios (últimos 14 días) o mensuales (últimos 12 meses) |
+| **Informes guardados** | Guarda vistas personalizadas para acceso rápido |
+
+### Casos de Uso Comunes
+
+| Caso de Uso | Cómo Usar Cost Explorer |
+|---|---|
+| **¿Qué servicio cuesta más?** | Agrupar por servicio, ordenar por costo descendente |
+| **¿Cómo han cambiado mis costos?** | Ver tendencia mensual de los últimos 6-12 meses |
+| **¿Cuánto gastaré el próximo mes?** | Usar la función de pronóstico (forecast) |
+| **¿Qué equipo gasta más?** | Filtrar por tag de equipo/proyecto |
+| **¿Qué región es más cara?** | Agrupar por región |
+
+### Right-Sizing Recommendations
+
+Cost Explorer incluye recomendaciones de **right-sizing** que identifican instancias EC2 infrautilizadas:
+
+| Métrica | Umbral de Infrautilización |
+|---|---|
+| **CPU promedio** | Menos del 40% durante 14 días |
+| **Memoria** | Menos del 40% de uso (requiere CloudWatch Agent) |
+| **Red** | Tráfico consistentemente bajo |
+| **Recomendación** | Reducir a un tipo de instancia más pequeño o terminar |
+
+:::tip Consejo
+Habilita Cost Explorer desde la consola de Billing. Los datos tardan hasta 24 horas en estar disponibles después de la primera activación.
+:::
+
+---
+
+## AWS Budgets
+
+**AWS Budgets** te permite establecer presupuestos personalizados y recibir alertas cuando tus costos o uso se acercan o superan los límites definidos.
+
+### Tipos de Presupuestos
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Cost Budget** | Alerta cuando el gasto supera un monto | "Alertar si gasto más de $500/mes" |
+| **Usage Budget** | Alerta cuando el uso supera un límite | "Alertar si uso más de 1000 horas de EC2" |
+| **Reservation Budget** | Monitorea la utilización de reservas | "Alertar si mis RIs tienen menos del 80% de uso" |
+| **Savings Plans Budget** | Monitorea la cobertura de Savings Plans | "Alertar si mi cobertura baja del 70%" |
+
+### Configuración de Alertas
+
+| Configuración | Opciones |
+|---|---|
+| **Umbral** | Porcentaje del presupuesto (ej: 80%, 100%, 120%) |
+| **Tipo de alerta** | Costo real (actual) o costo pronosticado (forecasted) |
+| **Notificación** | Email, SNS topic, o AWS Chatbot (Slack) |
+| **Acciones automáticas** | Aplicar SCPs, detener instancias EC2, aplicar políticas IAM |
+
+### Ejemplo de Configuración de Budget
+
+```
+Presupuesto: $200/mes
+├── Alerta 1: 50% alcanzado ($100) → Email informativo
+├── Alerta 2: 80% alcanzado ($160) → Email de advertencia
+├── Alerta 3: 100% alcanzado ($200) → Email + SNS
+└── Alerta 4: 100% pronosticado → Acción: aplicar SCP restrictiva
+```
+
+### AWS Budgets vs Cost Explorer
+
+| Aspecto | AWS Budgets | Cost Explorer |
+|---|---|---|
+| **Propósito** | Controlar y alertar sobre gastos | Analizar y visualizar gastos |
+| **Enfoque** | Proactivo (alertas antes de exceder) | Reactivo (analizar lo que ya pasó) |
+| **Acciones** | Puede ejecutar acciones automáticas | Solo visualización y reportes |
+| **Costo** | 2 presupuestos gratis, luego $0.02/día/presupuesto | Gratuito |
+
+---
+
+## AWS Cost and Usage Reports (CUR)
+
+**AWS Cost and Usage Reports** es el informe más detallado de costos disponible en AWS. Proporciona datos granulares que puedes analizar con herramientas externas.
+
+| Característica | Descripción |
+|---|---|
+| **Granularidad** | Por hora, por día o por mes |
+| **Detalle** | Cada línea de uso individual con metadatos completos |
+| **Formato** | CSV o Parquet, almacenado en S3 |
+| **Integración** | Amazon Athena, QuickSight, Redshift, herramientas de terceros |
+| **Contenido** | Servicio, operación, recurso, tags, precios, descuentos |
+| **Actualización** | Se actualiza al menos una vez al día |
+
+### ¿Cuándo usar CUR vs Cost Explorer?
+
+| Escenario | Herramienta Recomendada |
+|---|---|
+| Análisis visual rápido | Cost Explorer |
+| Reportes ejecutivos mensuales | Cost Explorer |
+| Análisis detallado por recurso individual | CUR + Athena |
+| Integración con sistemas de facturación internos | CUR |
+| Chargeback/showback a equipos | CUR + tags |
+| Detección de anomalías personalizadas | CUR + herramientas de análisis |
+
+---
+
+## Modelos de Compra de Instancias
+
+AWS ofrece diferentes modelos de compra para EC2 y otros servicios de cómputo, cada uno optimizado para diferentes patrones de uso:
+
+### On-Demand (Bajo Demanda)
+
+| Aspecto | Descripción |
+|---|---|
+| **Precio** | Tarifa completa por hora o por segundo |
+| **Compromiso** | Ninguno, paga solo lo que usas |
+| **Flexibilidad** | Máxima: inicia y detén cuando quieras |
+| **Ideal para** | Cargas impredecibles, desarrollo, pruebas, picos temporales |
+| **Descuento** | Ninguno (precio base de referencia) |
+
+### Reserved Instances (Instancias Reservadas)
+
+| Aspecto | Descripción |
+|---|---|
+| **Precio** | Hasta 72% de descuento vs On-Demand |
+| **Compromiso** | 1 o 3 años |
+| **Tipos** | Standard (mayor descuento) y Convertible (flexible) |
+| **Pago** | Todo por adelantado, parcial, o sin pago adelantado |
+| **Ideal para** | Cargas estables y predecibles (bases de datos, servidores 24/7) |
+
+| Tipo de RI | Descuento | Flexibilidad |
+|---|---|---|
+| **Standard 3 años, todo adelantado** | ~72% | Tipo de instancia fijo |
+| **Standard 1 año, todo adelantado** | ~40% | Tipo de instancia fijo |
+| **Convertible 3 años** | ~54% | Puedes cambiar familia de instancia |
+| **Convertible 1 año** | ~31% | Puedes cambiar familia de instancia |
+
+### Savings Plans
+
+| Aspecto | Descripción |
+|---|---|
+| **Precio** | Hasta 72% de descuento vs On-Demand |
+| **Compromiso** | Gasto por hora durante 1 o 3 años (ej: $10/hora) |
+| **Tipos** | Compute Savings Plans y EC2 Instance Savings Plans |
+| **Flexibilidad** | Aplica automáticamente a cualquier uso que califique |
+| **Ideal para** | Organizaciones con uso diverso de cómputo |
+
+| Tipo de Savings Plan | Cobertura | Flexibilidad |
+|---|---|---|
+| **Compute Savings Plans** | EC2, Fargate, Lambda | Cualquier región, familia, SO, tenancy |
+| **EC2 Instance Savings Plans** | Solo EC2 | Región fija, familia fija, cualquier tamaño/SO |
+
+### Spot Instances (Instancias Spot)
+
+| Aspecto | Descripción |
+|---|---|
+| **Precio** | Hasta 90% de descuento vs On-Demand |
+| **Compromiso** | Ninguno |
+| **Riesgo** | AWS puede reclamar la instancia con 2 minutos de aviso |
+| **Ideal para** | Cargas tolerantes a interrupciones (batch, CI/CD, análisis de datos) |
+| **No ideal para** | Bases de datos, servidores web principales, cargas críticas |
+
+### Comparación de Modelos
+
+| Modelo | Descuento | Compromiso | Riesgo de Interrupción | Caso de Uso |
+|---|---|---|---|---|
+| **On-Demand** | 0% | Ninguno | Ninguno | Desarrollo, picos |
+| **Reserved** | Hasta 72% | 1-3 años | Ninguno | Producción estable |
+| **Savings Plans** | Hasta 72% | 1-3 años | Ninguno | Uso diverso de cómputo |
+| **Spot** | Hasta 90% | Ninguno | Alto (2 min aviso) | Batch, procesamiento |
+
+---
+
+## Estrategias de Optimización de Costos
+
+### 1. Right-Sizing (Dimensionamiento Correcto)
+
+| Estrategia | Descripción |
+|---|---|
+| **Monitorear utilización** | Usar CloudWatch para identificar recursos infrautilizados |
+| **Reducir instancias** | Cambiar a tipos más pequeños si CPU/memoria están por debajo del 40% |
+| **Eliminar recursos ociosos** | Terminar instancias detenidas, eliminar EBS no adjuntos, IPs elásticas sin usar |
+| **Herramienta** | AWS Cost Explorer Right-Sizing Recommendations |
+
+### 2. Elasticidad y Auto Scaling
+
+| Estrategia | Descripción |
+|---|---|
+| **Auto Scaling Groups** | Escalar instancias EC2 según demanda |
+| **Scheduled Scaling** | Reducir capacidad en horarios de baja demanda |
+| **Apagar entornos dev/test** | Detener recursos fuera de horario laboral |
+| **Ahorro estimado** | 30-70% en entornos de desarrollo |
+
+### 3. Selección de Almacenamiento Adecuado
+
+| Estrategia | Descripción |
+|---|---|
+| **S3 Lifecycle Policies** | Mover datos a clases más baratas automáticamente |
+| **S3 Intelligent-Tiering** | AWS mueve datos automáticamente según acceso |
+| **EBS tipo correcto** | Usar gp3 en lugar de gp2 (20% más barato con mejor rendimiento) |
+| **Eliminar snapshots antiguos** | Revisar y eliminar snapshots EBS no necesarios |
+
+### 4. Uso de Servicios Serverless
+
+| Servicio Tradicional | Alternativa Serverless | Beneficio de Costo |
+|---|---|---|
+| EC2 + ALB para APIs | API Gateway + Lambda | Pago solo por solicitud |
+| EC2 para tareas batch | AWS Batch con Spot | Pago solo durante ejecución |
+| RDS para consultas simples | DynamoDB On-Demand | Sin instancia permanente |
+| EC2 para contenedores | Fargate Spot | Sin gestión de servidores |
+
+### 5. Transferencia de Datos
+
+| Estrategia | Descripción |
+|---|---|
+| **Usar CloudFront** | Reduce costos de transferencia desde S3/EC2 |
+| **VPC Endpoints** | Evita costos de NAT Gateway para servicios AWS |
+| **Misma AZ** | Transferencia entre instancias en la misma AZ es gratuita |
+| **Compresión** | Comprimir datos antes de transferir reduce volumen y costo |
+
+---
+
+## AWS Pricing Calculator
+
+La **Calculadora de Precios de AWS** es una herramienta web gratuita que te permite estimar el costo mensual de una arquitectura AWS antes de implementarla.
+
+### Características
+
+| Característica | Descripción |
+|---|---|
+| **URL** | [calculator.aws](https://calculator.aws/) |
+| **Servicios** | Soporta más de 100 servicios de AWS |
+| **Escenarios** | Crea múltiples estimaciones para comparar opciones |
+| **Compartir** | Genera enlaces públicos para compartir estimaciones |
+| **Exportar** | Descarga estimaciones en CSV |
+| **Regiones** | Compara precios entre diferentes regiones |
+
+### Cómo Usar la Calculadora
+
+| Paso | Acción |
+|---|---|
+| 1 | Selecciona la región donde desplegarás |
+| 2 | Agrega los servicios que necesitas |
+| 3 | Configura las especificaciones de cada servicio |
+| 4 | Revisa el costo mensual estimado |
+| 5 | Ajusta parámetros para optimizar |
+| 6 | Comparte o exporta la estimación |
+
+:::tip Consejo
+Usa la Calculadora de Precios ANTES de implementar una arquitectura. Compara el costo entre regiones y entre diferentes configuraciones para encontrar la opción más económica que cumpla tus requisitos.
+:::
+
+---
+
+## Tags para Asignación de Costos
+
+Las **etiquetas (tags)** son pares clave-valor que puedes asignar a recursos AWS para organizar, identificar y asignar costos a equipos, proyectos o entornos.
+
+### Estrategia de Etiquetado
+
+| Tag | Propósito | Ejemplo |
+|---|---|---|
+| **Environment** | Identificar el entorno | `prod`, `dev`, `staging` |
+| **Project** | Asignar costo a un proyecto | `proyecto-ecommerce` |
+| **Team** | Asignar costo a un equipo | `equipo-backend` |
+| **Owner** | Identificar al responsable | `juan.perez@empresa.com` |
+| **CostCenter** | Centro de costos contable | `CC-1234` |
+| **Application** | Nombre de la aplicación | `api-pagos` |
+
+### Activar Tags de Asignación de Costos
+
+| Paso | Descripción |
+|---|---|
+| 1 | Aplica tags a tus recursos (manual o con Tag Editor) |
+| 2 | Ve a Billing → Cost Allocation Tags |
+| 3 | Activa los tags que quieres usar para asignación de costos |
+| 4 | Espera 24 horas para que aparezcan en Cost Explorer |
+| 5 | Filtra y agrupa por tags en Cost Explorer y CUR |
+
+### Buenas Prácticas de Etiquetado
+
+| Práctica | Descripción |
+|---|---|
+| **Definir estándar** | Establece un esquema de tags obligatorio para toda la organización |
+| **Automatizar** | Usa AWS Config para detectar recursos sin tags obligatorios |
+| **Consistencia** | Usa convenciones de nomenclatura consistentes (ej: siempre minúsculas) |
+| **Tag Policies** | Usa AWS Organizations Tag Policies para forzar formato |
+| **Mínimo obligatorio** | Define 3-5 tags obligatorios para todos los recursos |
+
+---
+
+## Facturación Consolidada con AWS Organizations
+
+**AWS Organizations** permite consolidar la facturación de múltiples cuentas AWS en una sola factura, simplificando la gestión financiera y aprovechando descuentos por volumen.
+
+### Beneficios de la Facturación Consolidada
+
+| Beneficio | Descripción |
+|---|---|
+| **Una sola factura** | Recibe una factura única para todas las cuentas |
+| **Descuentos por volumen** | El uso agregado de todas las cuentas alcanza mejores tiers de precio |
+| **Compartir reservas** | Las Reserved Instances y Savings Plans se comparten entre cuentas |
+| **Visibilidad** | Ve el desglose de costos por cuenta desde la cuenta de gestión |
+| **Créditos compartidos** | Los créditos de AWS se aplican a toda la organización |
+
+### Ejemplo de Descuento por Volumen
+
+```
+Cuenta A: 40 TB en S3
+Cuenta B: 30 TB en S3
+Cuenta C: 30 TB en S3
+─────────────────────────
+Total organización: 100 TB
+
+Sin consolidar: Cada cuenta paga tier de 0-50 TB ($0.023/GB)
+Con consolidar: 50 TB a $0.023/GB + 50 TB a $0.022/GB = Ahorro automático
+```
+
+### Compartir Reserved Instances
+
+| Configuración | Descripción |
+|---|---|
+| **Habilitado por defecto** | Las RIs se comparten automáticamente entre cuentas de la organización |
+| **Desactivar por cuenta** | Puedes desactivar el compartir para cuentas específicas |
+| **Prioridad** | La cuenta que compró la RI tiene prioridad de uso |
+| **Beneficio** | Maximiza la utilización de reservas en toda la organización |
+
+---
+
+## Herramientas Adicionales de Gestión de Costos
+
+### AWS Cost Anomaly Detection
+
+| Aspecto | Descripción |
+|---|---|
+| **Propósito** | Detectar gastos inusuales automáticamente usando machine learning |
+| **Alertas** | Notifica cuando detecta un patrón de gasto anómalo |
+| **Análisis** | Identifica la causa raíz del incremento (servicio, cuenta, región) |
+| **Costo** | Gratuito |
+
+### AWS Compute Optimizer
+
+| Aspecto | Descripción |
+|---|---|
+| **Propósito** | Recomendar tipos de instancia óptimos basándose en métricas de uso |
+| **Cobertura** | EC2, Auto Scaling Groups, EBS, Lambda |
+| **Datos** | Analiza 14 días de métricas de CloudWatch |
+| **Resultado** | Recomendaciones de right-sizing con ahorro estimado |
+
+### AWS Trusted Advisor (Optimización de Costos)
+
+| Verificación | Descripción |
+|---|---|
+| **Instancias EC2 infrautilizadas** | CPU promedio < 10% durante 14 días |
+| **EBS sin adjuntar** | Volúmenes EBS no conectados a ninguna instancia |
+| **IPs elásticas sin usar** | Elastic IPs no asociadas a instancias en ejecución |
+| **Load Balancers ociosos** | ALB/NLB sin instancias registradas |
+| **RIs infrautilizadas** | Reserved Instances con baja utilización |
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Costos y Facturación en AWS" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre costos y facturación en AWS:
+
+<Quiz questions={quizQuestions} title="Quiz: Costos y Facturación" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [Precios de AWS - Página principal](https://aws.amazon.com/es/pricing/)
+- [AWS Free Tier](https://aws.amazon.com/es/free/)
+- [AWS Cost Explorer](https://docs.aws.amazon.com/es_es/cost-management/latest/userguide/ce-what-is.html)
+- [AWS Budgets](https://docs.aws.amazon.com/es_es/cost-management/latest/userguide/budgets-managing-costs.html)
+- [AWS Cost and Usage Reports](https://docs.aws.amazon.com/es_es/cur/latest/userguide/what-is-cur.html)
+- [AWS Pricing Calculator](https://calculator.aws/)
+- [AWS Savings Plans](https://docs.aws.amazon.com/es_es/savingsplans/latest/userguide/what-is-savings-plans.html)
+- [Amazon EC2 Spot Instances](https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/using-spot-instances.html)
+- [AWS Cost Anomaly Detection](https://docs.aws.amazon.com/es_es/cost-management/latest/userguide/manage-ad.html)
+- [AWS Compute Optimizer](https://docs.aws.amazon.com/es_es/compute-optimizer/latest/ug/what-is-compute-optimizer.html)
+- [Pilar de Optimización de Costos - AWS Well-Architected Framework](https://docs.aws.amazon.com/es_es/wellarchitected/latest/cost-optimization-pillar/welcome.html)
+- [Etiquetas de asignación de costos](https://docs.aws.amazon.com/es_es/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html)

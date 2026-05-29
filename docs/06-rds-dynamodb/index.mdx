@@ -1,0 +1,482 @@
+---
+sidebar_position: 1
+title: "RDS y DynamoDB - Bases de Datos en AWS"
+description: "Aprende sobre Amazon RDS para bases de datos relacionales y Amazon DynamoDB para bases de datos NoSQL, incluyendo casos de uso, configuración y comparación"
+---
+
+import Quiz from '@site/src/components/Quiz/Quiz';
+import VideoPlayer from '@site/src/components/VideoPlayer/VideoPlayer';
+import { quizQuestions } from './quiz-data';
+
+# RDS y DynamoDB - Bases de Datos en AWS
+
+## Objetivos del Módulo
+
+Al finalizar este módulo serás capaz de:
+
+- Explicar qué es Amazon RDS y cómo simplifica la gestión de bases de datos relacionales
+- Identificar los motores de base de datos soportados por RDS
+- Comprender los despliegues Multi-AZ y las Read Replicas
+- Describir las opciones de respaldo automático y snapshots
+- Explicar qué es Amazon DynamoDB y los conceptos de bases de datos NoSQL
+- Entender la estructura de tablas, ítems y atributos en DynamoDB
+- Diferenciar entre claves de partición y claves de ordenamiento
+- Comparar los modos de capacidad on-demand y provisionado
+- Decidir cuándo usar RDS vs DynamoDB según el caso de uso
+
+---
+
+## ¿Qué es Amazon RDS?
+
+**Amazon Relational Database Service (RDS)** es un servicio gestionado que facilita la configuración, operación y escalado de bases de datos relacionales en la nube. RDS se encarga de las tareas administrativas como el aprovisionamiento de hardware, la configuración de la base de datos, los parches de software y los respaldos.
+
+Piensa en RDS como tener un administrador de bases de datos (DBA) que trabaja 24/7 por ti: se encarga del mantenimiento, los respaldos y la alta disponibilidad mientras tú te concentras en tu aplicación.
+
+### ¿Por qué usar una base de datos gestionada?
+
+Sin RDS, administrar una base de datos en EC2 requiere:
+
+- Instalar y configurar el software de base de datos
+- Aplicar parches de seguridad manualmente
+- Configurar respaldos y probar la restauración
+- Monitorear el rendimiento y escalar manualmente
+- Configurar replicación para alta disponibilidad
+- Gestionar el almacenamiento y su crecimiento
+
+Con RDS, AWS se encarga de todo esto automáticamente, permitiéndote enfocarte en el diseño de tu esquema y las consultas de tu aplicación.
+
+### Responsabilidades con RDS
+
+| AWS se encarga de | Tú te encargas de |
+|---|---|
+| Aprovisionamiento de hardware | Diseño del esquema de base de datos |
+| Parches del sistema operativo | Optimización de consultas |
+| Parches del motor de BD | Configuración de Security Groups |
+| Respaldos automáticos | Gestión de usuarios y permisos de BD |
+| Alta disponibilidad (Multi-AZ) | Lógica de la aplicación |
+| Escalado de almacenamiento | Planificación de capacidad |
+
+---
+
+## Motores de Base de Datos Soportados
+
+RDS soporta seis motores de bases de datos relacionales:
+
+| Motor | Descripción | Caso de uso típico |
+|---|---|---|
+| **MySQL** | El motor open source más popular del mundo | Aplicaciones web, CMS (WordPress), e-commerce |
+| **PostgreSQL** | Motor open source avanzado con soporte para JSON y extensiones | Aplicaciones complejas, datos geoespaciales, analytics |
+| **MariaDB** | Fork de MySQL con mejoras de rendimiento | Alternativa a MySQL con licencia más permisiva |
+| **Oracle** | Motor empresarial con características avanzadas | Aplicaciones corporativas legacy, ERP |
+| **SQL Server** | Motor de Microsoft para entornos Windows | Aplicaciones .NET, integración con ecosistema Microsoft |
+| **Amazon Aurora** | Motor compatible con MySQL/PostgreSQL, diseñado para la nube | Alto rendimiento, escalabilidad, aplicaciones críticas |
+
+### Amazon Aurora
+
+Aurora merece mención especial porque es el motor propio de AWS:
+
+- **5x más rápido** que MySQL estándar y **3x más rápido** que PostgreSQL estándar
+- **Almacenamiento auto-escalable**: crece automáticamente de 10 GB hasta 128 TB
+- **6 copias de datos** distribuidas en 3 zonas de disponibilidad
+- **Failover automático** en menos de 30 segundos
+- Compatible con MySQL 5.7/8.0 y PostgreSQL (puedes migrar aplicaciones existentes)
+- Más costoso que RDS estándar, pero con mejor rendimiento y disponibilidad
+
+:::tip Consejo
+Si estás empezando un proyecto nuevo y necesitas alto rendimiento, considera Aurora. Si estás migrando una aplicación existente y quieres minimizar cambios, usa el motor RDS estándar correspondiente (MySQL, PostgreSQL, etc.).
+:::
+
+---
+
+## Despliegues Multi-AZ
+
+Un despliegue **Multi-AZ** proporciona alta disponibilidad y failover automático para tu base de datos RDS.
+
+### ¿Cómo funciona?
+
+Cuando habilitas Multi-AZ, RDS crea automáticamente una **réplica sincrónica** de tu base de datos en una zona de disponibilidad diferente:
+
+```
+Zona de Disponibilidad A          Zona de Disponibilidad B
+┌─────────────────────┐          ┌─────────────────────┐
+│   Instancia RDS     │          │   Instancia RDS     │
+│   (Principal)       │◄────────►│   (Standby)         │
+│                     │ Replicación│                     │
+│   Lee y Escribe     │ Sincrónica│   No accesible      │
+└─────────────────────┘          └─────────────────────┘
+         ▲
+         │
+    Aplicación
+```
+
+### Características de Multi-AZ
+
+| Característica | Detalle |
+|---|---|
+| **Replicación** | Sincrónica (los datos se escriben en ambas AZs antes de confirmar) |
+| **Failover** | Automático, típicamente en 60-120 segundos |
+| **Endpoint** | Un solo endpoint DNS que apunta automáticamente a la instancia activa |
+| **Standby** | No se puede usar para lecturas (solo para failover) |
+| **Costo** | Aproximadamente el doble (pagas por dos instancias) |
+
+### ¿Cuándo ocurre un failover?
+
+- Fallo de la instancia principal
+- Fallo de la zona de disponibilidad
+- Cambio de tipo de instancia
+- Parches del sistema operativo
+- Mantenimiento programado
+
+:::warning Importante
+Multi-AZ es para **alta disponibilidad**, no para mejorar el rendimiento de lectura. La instancia standby no acepta tráfico de lectura. Para escalar lecturas, usa Read Replicas.
+:::
+
+---
+
+## Read Replicas
+
+Las **Read Replicas** son copias de solo lectura de tu base de datos que te permiten escalar horizontalmente las operaciones de lectura.
+
+### ¿Cómo funcionan?
+
+```
+                    Escrituras
+Aplicación ─────────────────────► Instancia Principal
+    │                                      │
+    │         Lecturas                     │ Replicación
+    ├──────────────────► Read Replica 1    │ Asincrónica
+    ├──────────────────► Read Replica 2 ◄──┘
+    └──────────────────► Read Replica 3
+```
+
+### Características de Read Replicas
+
+| Característica | Detalle |
+|---|---|
+| **Replicación** | Asincrónica (puede haber un pequeño retraso) |
+| **Cantidad máxima** | Hasta 5 Read Replicas por instancia |
+| **Lecturas** | Sí, cada réplica tiene su propio endpoint |
+| **Escrituras** | No, solo la instancia principal acepta escrituras |
+| **Cross-Region** | Se pueden crear en otras regiones |
+| **Promoción** | Se puede promover a instancia independiente |
+
+### Read Replicas vs. Multi-AZ
+
+| Aspecto | Read Replica | Multi-AZ |
+|---|---|---|
+| **Propósito** | Escalar lecturas | Alta disponibilidad |
+| **Replicación** | Asincrónica | Sincrónica |
+| **Accesible** | Sí (solo lectura) | No (solo failover) |
+| **Regiones** | Misma o diferente región | Misma región, diferente AZ |
+| **Failover automático** | No (requiere promoción manual) | Sí |
+
+### Casos de uso para Read Replicas
+
+- **Aplicaciones con muchas lecturas**: Distribuir consultas SELECT entre réplicas
+- **Reportes y analytics**: Ejecutar consultas pesadas sin afectar la base de datos principal
+- **Disaster recovery**: Tener una copia en otra región para recuperación ante desastres
+
+---
+
+## Respaldos Automáticos y Snapshots
+
+RDS ofrece dos mecanismos de respaldo para proteger tus datos:
+
+### Respaldos Automáticos
+
+| Característica | Detalle |
+|---|---|
+| **Frecuencia** | Diarios (durante la ventana de respaldo configurada) |
+| **Retención** | De 1 a 35 días (por defecto 7 días) |
+| **Tipo** | Respaldo completo diario + logs de transacciones cada 5 minutos |
+| **Restauración** | Point-in-time recovery (a cualquier segundo dentro del período de retención) |
+| **Almacenamiento** | Gratuito hasta el tamaño de tu instancia |
+| **Impacto** | Puede causar breve latencia durante el respaldo (minimizado con Multi-AZ) |
+
+### Snapshots Manuales
+
+| Característica | Detalle |
+|---|---|
+| **Frecuencia** | Cuando tú lo decidas |
+| **Retención** | Indefinida (hasta que las elimines manualmente) |
+| **Tipo** | Respaldo completo de la instancia |
+| **Compartir** | Se pueden compartir con otras cuentas de AWS |
+| **Copiar** | Se pueden copiar a otras regiones |
+| **Restauración** | Crea una nueva instancia RDS a partir del snapshot |
+
+### Point-in-Time Recovery
+
+Gracias a los respaldos automáticos y los logs de transacciones, puedes restaurar tu base de datos a **cualquier segundo** dentro del período de retención:
+
+```bash
+# Ejemplo: restaurar a un momento específico
+aws rds restore-db-instance-to-point-in-time \
+  --source-db-instance-identifier mi-base-datos \
+  --target-db-instance-identifier mi-base-datos-restaurada \
+  --restore-time "2024-01-15T10:30:00Z"
+```
+
+:::tip Consejo
+Siempre configura la ventana de respaldo durante las horas de menor tráfico de tu aplicación. Si usas Multi-AZ, el respaldo se toma de la instancia standby, minimizando el impacto en producción.
+:::
+
+---
+
+## ¿Qué es Amazon DynamoDB?
+
+**Amazon DynamoDB** es un servicio de base de datos NoSQL completamente gestionado que ofrece rendimiento rápido y predecible con escalabilidad automática. A diferencia de las bases de datos relacionales, DynamoDB no usa tablas con esquemas fijos ni relaciones entre tablas.
+
+### ¿Qué es NoSQL?
+
+Las bases de datos **NoSQL** (Not Only SQL) son bases de datos diseñadas para modelos de datos específicos que no requieren un esquema relacional fijo:
+
+| Característica | SQL (Relacional) | NoSQL (DynamoDB) |
+|---|---|---|
+| **Esquema** | Fijo, definido previamente | Flexible, cada ítem puede tener atributos diferentes |
+| **Relaciones** | JOINs entre tablas | Datos desnormalizados en una sola tabla |
+| **Escalado** | Vertical (más CPU/RAM) | Horizontal (más nodos automáticamente) |
+| **Transacciones** | ACID completo | ACID disponible pero con limitaciones |
+| **Consultas** | SQL flexible | Consultas por clave primaria o índices |
+| **Rendimiento** | Variable según complejidad | Predecible en milisegundos de un dígito |
+
+### Ventajas de DynamoDB
+
+- **Completamente gestionado**: No hay servidores que administrar, parchar o escalar
+- **Rendimiento**: Latencia de milisegundos de un dígito a cualquier escala
+- **Escalabilidad automática**: Se adapta automáticamente al tráfico
+- **Alta disponibilidad**: Datos replicados en 3 zonas de disponibilidad automáticamente
+- **Seguridad**: Cifrado en reposo por defecto, integración con IAM
+- **Sin límite de tamaño**: Las tablas pueden crecer sin límite
+
+---
+
+## Estructura de DynamoDB: Tablas, Ítems y Atributos
+
+DynamoDB organiza los datos en tres niveles:
+
+### Tablas
+
+Una **tabla** es una colección de ítems. Es similar a una tabla en una base de datos relacional, pero sin esquema fijo.
+
+### Ítems
+
+Un **ítem** es un registro individual en la tabla. Es similar a una fila en una base de datos relacional. Cada ítem puede tener un conjunto diferente de atributos (excepto la clave primaria que es obligatoria).
+
+### Atributos
+
+Un **atributo** es un dato individual dentro de un ítem. Es similar a una columna, pero no necesita existir en todos los ítems.
+
+### Ejemplo Visual
+
+```
+Tabla: Usuarios
+┌──────────────────────────────────────────────────────────┐
+│ Ítem 1:                                                  │
+│   UserId: "user-001"  (Partition Key)                    │
+│   Nombre: "María García"                                 │
+│   Email: "maria@ejemplo.com"                             │
+│   Edad: 28                                               │
+├──────────────────────────────────────────────────────────┤
+│ Ítem 2:                                                  │
+│   UserId: "user-002"  (Partition Key)                    │
+│   Nombre: "Carlos López"                                 │
+│   Teléfono: "+34 600 123 456"                            │
+│   Dirección: "Calle Principal 123"                       │
+│   Premium: true                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+Observa que el Ítem 1 tiene `Email` y `Edad`, mientras que el Ítem 2 tiene `Teléfono`, `Dirección` y `Premium`. Esta flexibilidad es una característica fundamental de NoSQL.
+
+### Tipos de Datos Soportados
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **S** (String) | Texto | `"Hola mundo"` |
+| **N** (Number) | Número | `42`, `3.14` |
+| **B** (Binary) | Datos binarios | Imágenes, archivos comprimidos |
+| **BOOL** | Booleano | `true`, `false` |
+| **NULL** | Nulo | `null` |
+| **L** (List) | Lista ordenada | `["a", 1, true]` |
+| **M** (Map) | Objeto anidado | `{"clave": "valor"}` |
+| **SS** (String Set) | Conjunto de strings | `["rojo", "azul"]` |
+| **NS** (Number Set) | Conjunto de números | `[1, 2, 3]` |
+
+---
+
+## Claves Primarias en DynamoDB
+
+La clave primaria identifica de forma única cada ítem en una tabla. DynamoDB soporta dos tipos:
+
+### Partition Key (Clave de Partición)
+
+Una clave simple compuesta por un solo atributo. DynamoDB usa el valor de este atributo como entrada para una función hash interna que determina en qué partición física se almacena el ítem.
+
+```
+Tabla: Productos
+Partition Key: ProductoId
+
+ProductoId: "PROD-001" → Partición A
+ProductoId: "PROD-002" → Partición B
+ProductoId: "PROD-003" → Partición A
+```
+
+### Partition Key + Sort Key (Clave Compuesta)
+
+Una clave compuesta por dos atributos: la **partition key** (clave de partición) y la **sort key** (clave de ordenamiento). Múltiples ítems pueden tener la misma partition key, pero la combinación de ambas debe ser única.
+
+```
+Tabla: Pedidos
+Partition Key: ClienteId
+Sort Key: FechaPedido
+
+ClienteId: "CLI-001", FechaPedido: "2024-01-15" → Pedido 1
+ClienteId: "CLI-001", FechaPedido: "2024-02-20" → Pedido 2
+ClienteId: "CLI-002", FechaPedido: "2024-01-10" → Pedido 3
+```
+
+### ¿Cuándo usar cada tipo?
+
+| Tipo de clave | Cuándo usarla | Ejemplo |
+|---|---|---|
+| **Solo Partition Key** | Cuando cada ítem es único por un solo atributo | Usuarios (UserId), Productos (ProductoId) |
+| **Partition Key + Sort Key** | Cuando necesitas agrupar ítems relacionados y consultarlos en orden | Pedidos por cliente (ClienteId + Fecha), Mensajes en un chat (ChatId + Timestamp) |
+
+### Buenas Prácticas para Claves
+
+- **Alta cardinalidad**: Elige partition keys con muchos valores distintos para distribuir los datos uniformemente
+- **Evita hot partitions**: No uses atributos con pocos valores posibles (como "estado" con solo 3 valores)
+- **Sort key para consultas**: Usa sort keys que te permitan hacer consultas por rango (fechas, números)
+
+:::warning Importante
+Una mala elección de partition key puede crear "hot partitions" donde todo el tráfico se concentra en pocas particiones, degradando el rendimiento. Elige atributos con alta cardinalidad (muchos valores únicos).
+:::
+
+---
+
+## Modos de Capacidad
+
+DynamoDB ofrece dos modos para gestionar la capacidad de lectura y escritura:
+
+### Modo On-Demand (Bajo Demanda)
+
+| Característica | Detalle |
+|---|---|
+| **Escalado** | Automático e instantáneo |
+| **Planificación** | No requiere planificación de capacidad |
+| **Pago** | Por solicitud (lectura/escritura) |
+| **Ideal para** | Tráfico impredecible, aplicaciones nuevas, picos esporádicos |
+| **Límite** | Se adapta automáticamente hasta el doble del pico anterior |
+
+### Modo Provisionado
+
+| Característica | Detalle |
+|---|---|
+| **Escalado** | Manual o con Auto Scaling configurado |
+| **Planificación** | Requiere estimar RCUs y WCUs |
+| **Pago** | Por capacidad reservada (más económico si el tráfico es predecible) |
+| **Ideal para** | Tráfico predecible, optimización de costos |
+| **Unidades** | RCU (Read Capacity Units) y WCU (Write Capacity Units) |
+
+### ¿Qué son RCU y WCU?
+
+- **1 RCU** = 1 lectura fuertemente consistente por segundo para un ítem de hasta 4 KB
+- **1 RCU** = 2 lecturas eventualmente consistentes por segundo para un ítem de hasta 4 KB
+- **1 WCU** = 1 escritura por segundo para un ítem de hasta 1 KB
+
+### Ejemplo de Cálculo
+
+Si tu aplicación necesita:
+- 100 lecturas fuertemente consistentes por segundo de ítems de 4 KB → **100 RCUs**
+- 50 escrituras por segundo de ítems de 1 KB → **50 WCUs**
+
+### ¿Cuándo usar cada modo?
+
+| Escenario | Modo recomendado |
+|---|---|
+| Aplicación nueva sin datos de tráfico | On-Demand |
+| Tráfico con picos impredecibles | On-Demand |
+| Tráfico estable y predecible | Provisionado (más económico) |
+| Optimización de costos con tráfico conocido | Provisionado con Auto Scaling |
+| Entornos de desarrollo/pruebas | On-Demand |
+
+:::tip Consejo
+Empieza con el modo On-Demand mientras aprendes los patrones de tráfico de tu aplicación. Una vez que tengas datos suficientes (semanas o meses), evalúa si cambiar a modo Provisionado te ahorra costos.
+:::
+
+---
+
+## ¿Cuándo usar RDS vs DynamoDB?
+
+La elección entre RDS y DynamoDB depende de los requisitos de tu aplicación:
+
+### Usa RDS cuando:
+
+- Necesitas **relaciones complejas** entre datos (JOINs, foreign keys)
+- Tu aplicación requiere **consultas SQL flexibles** y ad-hoc
+- Necesitas **transacciones ACID** complejas que involucren múltiples tablas
+- Estás migrando una aplicación existente que ya usa SQL
+- Tu esquema de datos es **bien definido y estable**
+- Necesitas **reportes complejos** con agregaciones y agrupaciones
+
+### Usa DynamoDB cuando:
+
+- Necesitas **latencia de milisegundos** a cualquier escala
+- Tu aplicación tiene **patrones de acceso predecibles** (consultas por clave)
+- Necesitas **escalabilidad horizontal automática**
+- Tus datos tienen un **esquema flexible** que puede cambiar
+- Manejas **grandes volúmenes** de datos con tráfico variable
+- Necesitas una base de datos **completamente gestionada** sin mantenimiento
+
+### Tabla Comparativa
+
+| Aspecto | Amazon RDS | Amazon DynamoDB |
+|---|---|---|
+| **Tipo** | Relacional (SQL) | NoSQL (clave-valor/documento) |
+| **Esquema** | Fijo, definido con DDL | Flexible, sin esquema fijo |
+| **Escalado** | Vertical (cambiar tipo de instancia) | Horizontal (automático) |
+| **Rendimiento** | Variable según consulta | Predecible (ms de un dígito) |
+| **Consultas** | SQL completo | Por clave primaria o índices |
+| **Transacciones** | ACID completo | ACID con limitaciones |
+| **Mantenimiento** | Parcialmente gestionado | Completamente gestionado |
+| **Costo** | Por instancia (hora) | Por solicitud o capacidad |
+| **Respaldos** | Automáticos + snapshots | Automáticos + PITR |
+| **Alta disponibilidad** | Multi-AZ (configurar) | 3 AZs (automático) |
+
+### Ejemplo: Aplicación de E-commerce
+
+En una aplicación de e-commerce podrías usar ambos:
+
+- **RDS (PostgreSQL)**: Catálogo de productos, inventario, pedidos con relaciones complejas
+- **DynamoDB**: Carrito de compras (acceso rápido por sesión), historial de navegación, sesiones de usuario
+
+---
+
+## Video del Módulo
+
+<VideoPlayer title="Amazon RDS y DynamoDB - Bases de Datos en AWS" />
+
+---
+
+## Quiz del Módulo
+
+Pon a prueba tus conocimientos sobre RDS y DynamoDB:
+
+<Quiz questions={quizQuestions} title="Quiz: RDS y DynamoDB - Bases de Datos en AWS" />
+
+---
+
+## Recursos Adicionales
+
+Para profundizar en los temas de este módulo, consulta los siguientes recursos oficiales:
+
+- [¿Qué es Amazon RDS? - Documentación oficial](https://docs.aws.amazon.com/es_es/AmazonRDS/latest/UserGuide/Welcome.html)
+- [Motores de base de datos en RDS](https://docs.aws.amazon.com/es_es/AmazonRDS/latest/UserGuide/Welcome.html#Welcome.Concepts.DBInstance)
+- [Despliegues Multi-AZ en RDS](https://docs.aws.amazon.com/es_es/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)
+- [Read Replicas en RDS](https://docs.aws.amazon.com/es_es/AmazonRDS/latest/UserGuide/USER_ReadRepl.html)
+- [Respaldos automáticos en RDS](https://docs.aws.amazon.com/es_es/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html)
+- [¿Qué es Amazon DynamoDB? - Documentación oficial](https://docs.aws.amazon.com/es_es/amazondynamodb/latest/developerguide/Introduction.html)
+- [Componentes principales de DynamoDB](https://docs.aws.amazon.com/es_es/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html)
+- [Claves primarias en DynamoDB](https://docs.aws.amazon.com/es_es/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html#HowItWorks.CoreComponents.PrimaryKey)
+- [Modos de capacidad en DynamoDB](https://docs.aws.amazon.com/es_es/amazondynamodb/latest/developerguide/HowItWorks.ReadWriteCapacityMode.html)
+- [Capa gratuita de AWS - RDS y DynamoDB](https://aws.amazon.com/es/free/)

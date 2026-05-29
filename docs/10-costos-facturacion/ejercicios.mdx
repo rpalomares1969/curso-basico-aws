@@ -1,0 +1,203 @@
+---
+sidebar_position: 2
+title: "Ejercicios: Costos y Facturación"
+description: "Ejercicios prácticos para configurar presupuestos, analizar costos y aplicar estrategias de optimización en AWS"
+---
+
+import ExerciseBlock from '@site/src/components/ExerciseBlock/ExerciseBlock';
+
+# Ejercicios: Costos y Facturación
+
+Estos ejercicios prácticos te guiarán en la configuración de herramientas de gestión de costos de AWS. Aprenderás a crear presupuestos con alertas, analizar costos con Cost Explorer, configurar etiquetas de asignación de costos y aplicar estrategias de optimización.
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 1: Crear un presupuesto con alertas en AWS Budgets"
+  objective="Configurar un presupuesto mensual con múltiples umbrales de alerta para controlar el gasto de tu cuenta AWS."
+  steps={[
+    {
+      instruction: "Crea un presupuesto mensual de $50 USD con alertas al 50%, 80% y 100% del límite. Primero, crea el archivo de definición del presupuesto.",
+      code: "cat > budget.json << 'EOF'\n{\n  \"BudgetName\": \"presupuesto-mensual-lab\",\n  \"BudgetLimit\": {\n    \"Amount\": \"50\",\n    \"Unit\": \"USD\"\n  },\n  \"BudgetType\": \"COST\",\n  \"TimeUnit\": \"MONTHLY\",\n  \"CostFilters\": {},\n  \"CostTypes\": {\n    \"IncludeTax\": true,\n    \"IncludeSubscription\": true,\n    \"UseBlended\": false,\n    \"IncludeRefund\": false,\n    \"IncludeCredit\": false\n  }\n}\nEOF",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo budget.json con la definición del presupuesto de $50/mes."
+    },
+    {
+      instruction: "Crea el archivo de notificaciones con los umbrales de alerta. Reemplaza TU_EMAIL con tu dirección de correo electrónico.",
+      code: "cat > notifications.json << 'EOF'\n[\n  {\n    \"Notification\": {\n      \"NotificationType\": \"ACTUAL\",\n      \"ComparisonOperator\": \"GREATER_THAN\",\n      \"Threshold\": 50,\n      \"ThresholdType\": \"PERCENTAGE\"\n    },\n    \"Subscribers\": [\n      {\n        \"SubscriptionType\": \"EMAIL\",\n        \"Address\": \"TU_EMAIL@ejemplo.com\"\n      }\n    ]\n  },\n  {\n    \"Notification\": {\n      \"NotificationType\": \"ACTUAL\",\n      \"ComparisonOperator\": \"GREATER_THAN\",\n      \"Threshold\": 80,\n      \"ThresholdType\": \"PERCENTAGE\"\n    },\n    \"Subscribers\": [\n      {\n        \"SubscriptionType\": \"EMAIL\",\n        \"Address\": \"TU_EMAIL@ejemplo.com\"\n      }\n    ]\n  },\n  {\n    \"Notification\": {\n      \"NotificationType\": \"ACTUAL\",\n      \"ComparisonOperator\": \"GREATER_THAN\",\n      \"Threshold\": 100,\n      \"ThresholdType\": \"PERCENTAGE\"\n    },\n    \"Subscribers\": [\n      {\n        \"SubscriptionType\": \"EMAIL\",\n        \"Address\": \"TU_EMAIL@ejemplo.com\"\n      }\n    ]\n  },\n  {\n    \"Notification\": {\n      \"NotificationType\": \"FORECASTED\",\n      \"ComparisonOperator\": \"GREATER_THAN\",\n      \"Threshold\": 100,\n      \"ThresholdType\": \"PERCENTAGE\"\n    },\n    \"Subscribers\": [\n      {\n        \"SubscriptionType\": \"EMAIL\",\n        \"Address\": \"TU_EMAIL@ejemplo.com\"\n      }\n    ]\n  }\n]\nEOF",
+      language: "bash",
+      expectedOutcome: "Se crea el archivo con 4 alertas: al 50% real, 80% real, 100% real y 100% pronosticado."
+    },
+    {
+      instruction: "Crea el presupuesto en AWS usando los archivos de configuración.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\n\naws budgets create-budget \\\n  --account-id $ACCOUNT_ID \\\n  --budget file://budget.json \\\n  --notifications-with-subscribers file://notifications.json",
+      language: "bash",
+      expectedOutcome: "Se crea el presupuesto exitosamente (sin salida indica éxito). Recibirás emails cuando se alcancen los umbrales."
+    },
+    {
+      instruction: "Verifica que el presupuesto se creó correctamente consultando sus detalles.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\n\naws budgets describe-budget \\\n  --account-id $ACCOUNT_ID \\\n  --budget-name presupuesto-mensual-lab \\\n  --query 'Budget.{Nombre:BudgetName,Limite:BudgetLimit,Tipo:BudgetType,GastoActual:CalculatedSpend.ActualSpend}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra el presupuesto con su límite de $50, tipo COST y el gasto actual del mes."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 2: Analizar costos con AWS Cost Explorer (CLI)"
+  objective="Usar la API de Cost Explorer desde la CLI para obtener un desglose de costos por servicio y por día."
+  steps={[
+    {
+      instruction: "Consulta el costo total del mes actual agrupado por servicio. Ajusta las fechas según el mes en curso.",
+      code: "START_DATE=$(date -u +\"%Y-%m-01\")\nEND_DATE=$(date -u +\"%Y-%m-%d\")\n\naws ce get-cost-and-usage \\\n  --time-period Start=$START_DATE,End=$END_DATE \\\n  --granularity MONTHLY \\\n  --metrics \"UnblendedCost\" \\\n  --group-by Type=DIMENSION,Key=SERVICE \\\n  --query 'ResultsByTime[0].Groups[*].{Servicio:Keys[0],Costo:Metrics.UnblendedCost.Amount}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra una tabla con cada servicio AWS y su costo en el mes actual. Los servicios sin uso no aparecen."
+    },
+    {
+      instruction: "Consulta el costo diario de los últimos 7 días para ver la tendencia.",
+      code: "START_DATE=$(date -u -d '7 days ago' +\"%Y-%m-%d\" 2>/dev/null || date -u -v-7d +\"%Y-%m-%d\")\nEND_DATE=$(date -u +\"%Y-%m-%d\")\n\naws ce get-cost-and-usage \\\n  --time-period Start=$START_DATE,End=$END_DATE \\\n  --granularity DAILY \\\n  --metrics \"UnblendedCost\" \\\n  --query 'ResultsByTime[*].{Fecha:TimePeriod.Start,Costo:Total.UnblendedCost.Amount}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra el costo por día de la última semana, permitiendo identificar picos de gasto."
+    },
+    {
+      instruction: "Obtén un pronóstico de cuánto gastarás este mes basándose en el uso actual.",
+      code: "START_DATE=$(date -u +\"%Y-%m-%d\")\n# Obtener el último día del mes\nEND_DATE=$(date -u -d \"$(date +%Y-%m-01) +1 month -1 day\" +\"%Y-%m-%d\" 2>/dev/null || date -u -v1m -v-1d +\"%Y-%m-%d\")\n\naws ce get-cost-forecast \\\n  --time-period Start=$START_DATE,End=$END_DATE \\\n  --granularity MONTHLY \\\n  --metric \"UNBLENDED_COST\" \\\n  --query '{CostoEstimado:Total.Amount,Unidad:Total.Unit}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra el costo pronosticado para el resto del mes basado en tu patrón de uso actual."
+    },
+    {
+      instruction: "Consulta los costos agrupados por región para identificar dónde se concentra el gasto.",
+      code: "START_DATE=$(date -u +\"%Y-%m-01\")\nEND_DATE=$(date -u +\"%Y-%m-%d\")\n\naws ce get-cost-and-usage \\\n  --time-period Start=$START_DATE,End=$END_DATE \\\n  --granularity MONTHLY \\\n  --metrics \"UnblendedCost\" \\\n  --group-by Type=DIMENSION,Key=REGION \\\n  --query 'ResultsByTime[0].Groups[*].{Region:Keys[0],Costo:Metrics.UnblendedCost.Amount}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestra el costo por región, ayudándote a identificar si hay recursos en regiones inesperadas."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 3: Configurar etiquetas de asignación de costos"
+  objective="Aplicar etiquetas (tags) a recursos AWS y activarlas como etiquetas de asignación de costos para rastrear gastos por proyecto y equipo."
+  steps={[
+    {
+      instruction: "Crea un bucket S3 de ejemplo y aplícale etiquetas de asignación de costos.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_NAME=\"proyecto-demo-${ACCOUNT_ID}\"\n\naws s3 mb s3://$BUCKET_NAME\n\naws s3api put-bucket-tagging \\\n  --bucket $BUCKET_NAME \\\n  --tagging '{\n    \"TagSet\": [\n      {\"Key\": \"Project\", \"Value\": \"ecommerce\"},\n      {\"Key\": \"Environment\", \"Value\": \"development\"},\n      {\"Key\": \"Team\", \"Value\": \"backend\"},\n      {\"Key\": \"CostCenter\", \"Value\": \"CC-1001\"}\n    ]\n  }'",
+      language: "bash",
+      expectedOutcome: "Se crea el bucket con las etiquetas de proyecto, entorno, equipo y centro de costos."
+    },
+    {
+      instruction: "Verifica las etiquetas aplicadas al bucket.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\nBUCKET_NAME=\"proyecto-demo-${ACCOUNT_ID}\"\n\naws s3api get-bucket-tagging \\\n  --bucket $BUCKET_NAME \\\n  --query 'TagSet[*].{Clave:Key,Valor:Value}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran las 4 etiquetas aplicadas al bucket en formato de tabla."
+    },
+    {
+      instruction: "Usa AWS Resource Groups Tag Editor para buscar todos los recursos con una etiqueta específica.",
+      code: "aws resourcegroupstaggingapi get-resources \\\n  --tag-filters Key=Project,Values=ecommerce \\\n  --query 'ResourceTagMappingList[*].{ARN:ResourceARN,Tags:Tags[*].{Key:Key,Value:Value}}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran todos los recursos etiquetados con Project=ecommerce, incluyendo el bucket que acabas de crear."
+    },
+    {
+      instruction: "Consulta los costos filtrados por la etiqueta Project (nota: los tags tardan 24h en aparecer en Cost Explorer después de activarlos).",
+      code: "START_DATE=$(date -u +\"%Y-%m-01\")\nEND_DATE=$(date -u +\"%Y-%m-%d\")\n\naws ce get-cost-and-usage \\\n  --time-period Start=$START_DATE,End=$END_DATE \\\n  --granularity MONTHLY \\\n  --metrics \"UnblendedCost\" \\\n  --group-by Type=TAG,Key=Project \\\n  --query 'ResultsByTime[0].Groups[*].{Proyecto:Keys[0],Costo:Metrics.UnblendedCost.Amount}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran los costos agrupados por proyecto. Si los tags aún no están activados en Billing, verás un resultado vacío (actívalos desde la consola en Billing → Cost Allocation Tags)."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 4: Identificar recursos para optimización de costos"
+  objective="Usar AWS CLI para identificar recursos infrautilizados o innecesarios que podrían eliminarse o redimensionarse para reducir costos."
+  steps={[
+    {
+      instruction: "Busca volúmenes EBS que no estén adjuntos a ninguna instancia (costo innecesario).",
+      code: "aws ec2 describe-volumes \\\n  --filters Name=status,Values=available \\\n  --query 'Volumes[*].{ID:VolumeId,Tamaño:Size,Tipo:VolumeType,Creado:CreateTime,AZ:AvailabilityZone}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran los volúmenes EBS con estado 'available' (no adjuntos). Estos generan costo sin ser utilizados y son candidatos a eliminación."
+    },
+    {
+      instruction: "Busca Elastic IPs no asociadas a instancias en ejecución (AWS cobra $0.005/hora por IPs no usadas).",
+      code: "aws ec2 describe-addresses \\\n  --query 'Addresses[?AssociationId==null].{IP:PublicIp,AllocID:AllocationId,Dominio:Domain}' \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran las Elastic IPs sin asociar. Cada una cuesta ~$3.60/mes si no está en uso."
+    },
+    {
+      instruction: "Busca snapshots EBS antiguos (más de 30 días) que podrían no ser necesarios.",
+      code: "FECHA_LIMITE=$(date -u -d '30 days ago' +\"%Y-%m-%dT00:00:00\" 2>/dev/null || date -u -v-30d +\"%Y-%m-%dT00:00:00\")\n\naws ec2 describe-snapshots \\\n  --owner-ids self \\\n  --query \"Snapshots[?StartTime<='${FECHA_LIMITE}'].{ID:SnapshotId,Tamaño:VolumeSize,Fecha:StartTime,Descripcion:Description}\" \\\n  --output table",
+      language: "bash",
+      expectedOutcome: "Se muestran los snapshots con más de 30 días de antigüedad. Revisa si aún son necesarios antes de eliminarlos."
+    },
+    {
+      instruction: "Consulta las recomendaciones de AWS Compute Optimizer para instancias EC2 (si está habilitado).",
+      code: "aws compute-optimizer get-ec2-instance-recommendations \\\n  --query 'InstanceRecommendations[*].{Instancia:InstanceArn,TipoActual:CurrentInstanceType,Recomendado:RecommendationOptions[0].InstanceType,Riesgo:RecommendationOptions[0].MigrationEffort}' \\\n  --output table 2>/dev/null || echo \"Compute Optimizer no está habilitado. Habilítalo desde la consola de AWS para recibir recomendaciones de right-sizing.\"",
+      language: "bash",
+      expectedOutcome: "Se muestran las recomendaciones de tipo de instancia. Si Compute Optimizer no está habilitado, se muestra un mensaje indicándolo."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 5: Comparar costos con la Calculadora de Precios"
+  objective="Usar la Calculadora de Precios de AWS para estimar y comparar el costo de diferentes arquitecturas antes de implementarlas."
+  steps={[
+    {
+      instruction: "Accede a la Calculadora de Precios de AWS en tu navegador.",
+      code: "echo \"Abre en tu navegador: https://calculator.aws/\"\necho \"\"\necho \"Pasos:\"\necho \"1. Haz clic en 'Create estimate'\"\necho \"2. Selecciona la región 'US East (N. Virginia)'\"\necho \"3. Busca y agrega el servicio 'Amazon EC2'\"",
+      language: "bash",
+      expectedOutcome: "Se abre la calculadora de precios. Sigue los pasos para crear una nueva estimación."
+    },
+    {
+      instruction: "Configura una estimación para un servidor web con las siguientes especificaciones y compara On-Demand vs Reserved.",
+      code: "echo \"=== Escenario: Servidor Web de Producción ===\"\necho \"\"\necho \"Configuración en la calculadora:\"\necho \"- Servicio: Amazon EC2\"\necho \"- Región: US East (N. Virginia)\"\necho \"- Sistema Operativo: Linux\"\necho \"- Tipo de instancia: t3.medium (2 vCPU, 4 GB RAM)\"\necho \"- Cantidad: 2 instancias (alta disponibilidad)\"\necho \"- Uso: 24/7 (730 horas/mes)\"\necho \"\"\necho \"Compara estos modelos de pago:\"\necho \"1. On-Demand: ~$60.74/mes (2 x $0.0416/hora x 730h)\"\necho \"2. Reserved 1 año (todo adelantado): ~$38.69/mes (~36% descuento)\"\necho \"3. Reserved 3 años (todo adelantado): ~$24.82/mes (~59% descuento)\"\necho \"\"\necho \"Agrega también:\"\necho \"- Amazon RDS: db.t3.medium, MySQL, Multi-AZ\"\necho \"- Amazon S3: 100 GB almacenamiento, 1M solicitudes GET\"\necho \"- Elastic Load Balancer: Application Load Balancer\"",
+      language: "bash",
+      expectedOutcome: "Puedes ver la diferencia de costo entre modelos de pago. Para un servidor 24/7, Reserved Instances ofrecen ahorros significativos."
+    },
+    {
+      instruction: "Calcula el ahorro potencial de usar Spot Instances para un entorno de desarrollo que solo se usa 10 horas al día.",
+      code: "echo \"=== Comparación: Entorno de Desarrollo ===\"\necho \"\"\necho \"Instancia: t3.large (2 vCPU, 8 GB RAM)\"\necho \"Uso: 10 horas/día x 22 días laborales = 220 horas/mes\"\necho \"\"\necho \"Costo On-Demand:\"\necho \"  $0.0832/hora x 220 horas = $18.30/mes\"\necho \"\"\necho \"Costo Spot (~70% descuento):\"\necho \"  $0.0250/hora x 220 horas = $5.50/mes\"\necho \"\"\necho \"Ahorro con Spot: $12.80/mes (~70%)\"\necho \"\"\necho \"Costo si dejas On-Demand 24/7 por error:\"\necho \"  $0.0832/hora x 730 horas = $60.74/mes\"\necho \"\"\necho \">>> Apagar entornos dev fuera de horario ahorra ~$42/mes por instancia <<<\"",
+      language: "bash",
+      expectedOutcome: "Se muestra la comparación de costos. Apagar entornos de desarrollo fuera de horario y usar Spot puede ahorrar más del 90% comparado con On-Demand 24/7."
+    },
+    {
+      instruction: "Exporta tu estimación de la calculadora para compartirla con tu equipo.",
+      code: "echo \"En la Calculadora de Precios de AWS:\"\necho \"\"\necho \"1. Revisa el resumen total de tu estimación\"\necho \"2. Haz clic en 'Share' para generar un enlace público\"\necho \"3. Haz clic en 'Export' → 'CSV' para descargar el detalle\"\necho \"\"\necho \"El enlace público permite que otros vean y modifiquen\"\necho \"una copia de tu estimación sin afectar la original.\"\necho \"\"\necho \"Tip: Crea estimaciones separadas para:\"\necho \"  - Entorno de producción (Reserved/Savings Plans)\"\necho \"  - Entorno de desarrollo (Spot + apagado nocturno)\"\necho \"  - Entorno de staging (On-Demand, uso parcial)\"",
+      language: "bash",
+      expectedOutcome: "Tienes un enlace compartible y un CSV con el detalle de costos para presentar a tu equipo o gerencia."
+    }
+  ]}
+/>
+
+---
+
+<ExerciseBlock
+  title="Ejercicio 6: Limpieza de recursos"
+  objective="Eliminar todos los recursos creados durante los ejercicios para evitar cargos innecesarios."
+  steps={[
+    {
+      instruction: "Elimina el presupuesto creado en el Ejercicio 1.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\n\naws budgets delete-budget \\\n  --account-id $ACCOUNT_ID \\\n  --budget-name presupuesto-mensual-lab",
+      language: "bash",
+      expectedOutcome: "Se elimina el presupuesto (sin salida indica éxito)."
+    },
+    {
+      instruction: "Elimina el bucket S3 creado en el Ejercicio 3.",
+      code: "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)\n\naws s3 rb s3://proyecto-demo-${ACCOUNT_ID} --force",
+      language: "bash",
+      expectedOutcome: "Se vacía y elimina el bucket S3 con sus etiquetas."
+    },
+    {
+      instruction: "Elimina los archivos temporales de configuración.",
+      code: "rm -f budget.json notifications.json\necho \"Archivos temporales eliminados.\"",
+      language: "bash",
+      expectedOutcome: "Se eliminan los archivos JSON de configuración del presupuesto."
+    }
+  ]}
+/>
